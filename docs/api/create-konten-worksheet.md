@@ -23,7 +23,7 @@ Audit sebelum implementasi pada backend dan UI Worksheet FE di upstream:
    - Update (`PATCH`/`PUT /contents/{content}`): menolak `pic_account_id`, `pic_division_id`, `published_date`, `talent_name`, `link`, `link_at`, `upload_date`, `creative_status`, `talent_status`, serta `type` (immutable).
    - **PIC hanya dapat diubah lewat `PATCH /contents/{content}/pic`**, sehingga penguncian PIC dan divisi PIC selama `Posted` (`ContentWorkflowService::assertPicChangeAllowed()`) berlaku juga untuk Edit Konten.
 4. **Status awal dan PIC saat Create (tanpa hardcode ID/label):**
-   - `creative_status` (Status Produksi) opsional; bila kosong diisi opsi aktif `options.key = 'creative'` ber-semantic `Script` (Skrip). `talent_status` (Status Talent) khusus `Video` opsional; bila kosong diisi opsi aktif `options.key = 'talent'` ber-semantic `Menunggu`, sedangkan `Carousel`/`Singlepost` tetap `null` (nilai yang dikirim ditolak `422`). Bila master tidak punya opsi tersebut, Create ditolak `422`.
+   - `creative_status` (Status Produksi) opsional; bila kosong diisi opsi aktif `options.key = 'creative'` ber-semantic `Script` (Skrip). `talent_status` (Status Talent) opsional untuk semua tipe konten (#216); bila kosong nilainya `null`, bila dikirim harus opsi aktif `options.key = 'talent'`. Bila master tidak punya opsi Status Produksi `Script`, Create ditolak `422`.
    - `creative_status` awal tidak boleh `Ready` atau `Posted` (`422`), karena keduanya mengisi `production_done_at`, `published_date`, dan kredit KPI yang dimiliki `PATCH /creative-status`.
    - Semua akun yang login boleh membuat konten; tidak ada pengecekan divisi pada Create.
    - **PIC wajib saat Create.** `pic_division_id` dan `pic_account_id` divalidasi sama dengan `PATCH /pic`: divisi Marketing atau Creative, akun aktif, dan akun berasal dari divisi yang dipilih. Event `pic_account_id` (`from_value = null`) ditulis lewat `ContentWorkflowService::recordPicAssignment()` di transaksi yang sama, sehingga konten baru masuk riwayat penugasan.
@@ -52,7 +52,7 @@ Audit sebelum implementasi pada backend dan UI Worksheet FE di upstream:
 | `created_date` | Opsional `YYYY-MM-DD` (default hari ini WIB) | Sama | Sama | Schema `NOT NULL` |
 | `production_start_date` | Opsional `YYYY-MM-DD`/`null`, tanggal rencana mulai produksi (dasar `script_due_date` = H-3 dan `script_late`) | Sama | Sama | PR `#198` (`SAV-55`) |
 | `creative_status` | Opsional (Create; kosong = semantic `Script`), opsi aktif `options.key = 'creative'` selain `Ready`/`Posted`; Update lewat `PATCH /creative-status` | Sama | Sama | Schema `NOT NULL` FK + PR `#198` |
-| `talent_status` (Status Talent) | Opsional (Create; Video kosong = semantic `Menunggu`), opsi aktif `options.key = 'talent'`; Update lewat `PATCH /talent-status` | Ditolak `422` jika non-null | Ditolak `422` jika non-null | `docs/create-konten-ui.md` + `state.js` |
+| `talent_status` (Status Talent) | Opsional (Create; kosong = `null`), opsi aktif `options.key = 'talent'`; Update lewat `PATCH /talent-status` | Sama | Sama | `docs/create-konten-ui.md` + `state.js` |
 | `pic_division_id`, `pic_account_id` | Wajib (Create), aturan sama dengan `PATCH /pic`; Update lewat `PATCH /pic` | Sama | Sama | Review `SAV-51` |
 | `upload_date` | Opsional (Create), `YYYY-MM-DD`, dicatat sebagai deadline pertama; Update lewat `PATCH /deadline` | Sama | Sama | Review `SAV-51` |
 | `priority` | Opsional (default `priority:1`), opsi aktif `options.key = 'priority'` | Sama | Sama | Schema default + `state.js` |
@@ -148,7 +148,7 @@ Response: `200 OK` dengan `WorksheetContentDetailResource` terbaru; field di lua
 - `401 Unauthorized`: guest tanpa sesi login.
 - `404 Not Found`: `{content}` tidak ditemukan.
 - `419 Page Expired`: request tulis tanpa token CSRF valid.
-- `422 Unprocessable Entity`: validasi filter/pagination gagal; field wajib kosong; opsi `app`/status/prioritas tidak aktif atau salah `key`; `type` tidak dikenal atau dicoba diubah saat update; `type_no` duplikat pada tipe sama; `talent_status` dikirim untuk non-`Video`; key `sheet` tidak sesuai tipe konten; field milik endpoint workflow lain disertakan; `creative_status` awal `Ready`/`Posted`; `production_start_date` tidak berformat `YYYY-MM-DD`; atau konten berstatus `archived = true` (`"Konten sudah diarsipkan dan tidak dapat diubah."`).
+- `422 Unprocessable Entity`: validasi filter/pagination gagal; field wajib kosong; opsi `app`/status/prioritas tidak aktif atau salah `key`; `type` tidak dikenal atau dicoba diubah saat update; `type_no` duplikat pada tipe sama; `talent_status` bukan opsi aktif `key = 'talent'`; key `sheet` tidak sesuai tipe konten; field milik endpoint workflow lain disertakan; `creative_status` awal `Ready`/`Posted`; `production_start_date` tidak berformat `YYYY-MM-DD`; atau konten berstatus `archived = true` (`"Konten sudah diarsipkan dan tidak dapat diubah."`).
 
 ## 7. Skenario Pengujian (`tests/Feature/CreativeDesk/WorksheetContentTest.php`)
 
@@ -160,7 +160,7 @@ Response: `200 OK` dengan `WorksheetContentDetailResource` terbaru; field di lua
 - Edit Konten tidak dapat mengubah PIC; `PATCH /pic` menolak perubahan PIC saat `Posted` dan data PIC tetap.
 - `production_start_date` pada Create/Update beserta `script_due_date`/`script_late`, serta `script_ready_at` pada Create (kosong bila mulai di tahap `Script`, terisi bila mulai setelahnya).
 - Create menolak status awal `Ready`/`Posted` (`422`) dan semua akun login (termasuk divisi `OPS`) boleh membuat konten.
-- Status awal otomatis (Status Produksi = Skrip, Status Talent = Menunggu hanya untuk `Video`), PIC wajib dengan validasi sama seperti `PATCH /pic` plus event penugasan, deadline awal opsional dengan event `upload_date`, dan `type_no` otomatis per tipe.
+- Status awal otomatis (Status Produksi = Skrip, Status Talent kosong), PIC wajib dengan validasi sama seperti `PATCH /pic` plus event penugasan, deadline awal opsional dengan event `upload_date`, dan `type_no` otomatis per tipe.
 - Nomor otomatis yang bentrok pada Create bersamaan diulang sampai 3 kali lalu `422` pada `type_no` (bukan error server); nomor pilihan klien yang bentrok langsung `422`.
 - Daftar menerima tautan Dashboard `deadline` (`upcoming`, `due_today`, `overdue` termasuk hanya `date_to`) dan `queue_group`, hasilnya sama dengan angka indikator Dashboard dan menolak kombinasi keduanya (`422`).
 - Detail memuat `published_date_history`: koreksi tanggal publikasi 5 → 9 Desember menampilkan tanggal lama, tanggal baru, pelaku, dan waktu perubahan (terbaru dulu), `[]` bila belum ada koreksi, dan riwayat tetap utuh setelah Edit Konten.

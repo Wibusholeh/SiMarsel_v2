@@ -475,17 +475,16 @@ class WorksheetContentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['type_no']);
 
-        // Carousel with talent_status and Video-only sheet keys -> 422.
+        // Carousel with Video-only sheet keys -> 422 (Status Talent is allowed on every type since #216).
         $this->postJson(self::ENDPOINT, [
             'title' => 'Carousel Salah Field',
             'app' => 'app:1',
             'type' => 'Carousel',
             'creative_status' => 'creative:1',
-            'talent_status' => 'talent:1',
             'sheet' => ['caption_tiktok' => 'Tidak boleh di Carousel'],
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['talent_status', 'sheet']);
+            ->assertJsonValidationErrors(['sheet']);
 
         // Dedicated-endpoint fields rejected on create -> 422.
         $this->postJson(self::ENDPOINT, [
@@ -704,12 +703,12 @@ class WorksheetContentTest extends TestCase
         $video = $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Video'])
             ->assertCreated()
             ->assertJsonPath('data.creative_status', 'creative:1')
-            ->assertJsonPath('data.talent_status', 'talent:1')
+            ->assertJsonPath('data.talent_status', null)
             ->json('data');
         $this->assertArrayNotHasKey('script_status', $video);
         $this->assertArrayNotHasKey('qc_status', $video);
 
-        // Status Talent only exists for Video.
+        // Status Talent starts empty on every type (#216).
         $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel'])
             ->assertCreated()
             ->assertJsonPath('data.creative_status', 'creative:1')
@@ -726,9 +725,43 @@ class WorksheetContentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['creative_status']);
 
-        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel', 'talent_status' => 'talent:1'])
+        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel', 'talent_status' => 'talent:2'])
+            ->assertCreated()
+            ->assertJsonPath('data.talent_status', 'talent:2');
+
+        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Singlepost', 'talent_status' => 'creative:1'])
             ->assertUnprocessable()
-            ->assertJsonPath('errors.talent_status.0', 'Status Talent hanya berlaku untuk konten bertipe Video.');
+            ->assertJsonValidationErrors(['talent_status']);
+    }
+
+    public function test_list_detail_and_workflow_return_the_same_values_for_shared_fields(): void
+    {
+        $this->actingAs($this->user);
+        $id = $this->postJson(self::ENDPOINT, [
+            'title' => 'Konsistensi Antar Endpoint',
+            'app' => 'app:1',
+            'type' => 'Carousel',
+            'production_start_date' => '2026-12-20',
+            'upload_date' => '2026-12-28',
+            ...$this->picPayload(),
+        ])->assertCreated()->json('data.id');
+
+        $this->patchJson(self::ENDPOINT."/{$id}/talent-status", ['talent_status' => 'talent:2'])->assertOk();
+        $this->patchJson(self::ENDPOINT."/{$id}/creative-status", ['creative_status' => 'creative:2'])->assertOk();
+
+        $month = $this->getJson(self::ENDPOINT.'?date_from=2000-01-01&date_to=2100-01-01&per_page=100')->assertOk();
+        $row = collect($month->json('data'))->firstWhere('id', $id);
+        $detail = $this->getJson(self::ENDPOINT."/{$id}")->assertOk()->json('data');
+        $workflow = $this->getJson(self::ENDPOINT."/{$id}/workflow")->assertOk()->json('data');
+
+        $this->assertNotNull($row);
+        foreach ([
+            'id', 'title', 'pic_account_id', 'pic_division_id', 'talent_status', 'talent_name', 'link',
+            'upload_date', 'production_start_date', 'script_due_date', 'script_late', 'creative_status',
+        ] as $field) {
+            $this->assertSame($detail[$field], $row[$field], "list vs detail: {$field}");
+            $this->assertSame($detail[$field], $workflow[$field], "detail vs workflow: {$field}");
+        }
     }
 
     public function test_store_requires_pic_like_pic_endpoint_and_records_assignment_and_first_deadline(): void

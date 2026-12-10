@@ -40,7 +40,7 @@ class StoreWorksheetContentRequest extends FormRequest
             ],
             'created_date' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}$/', 'date_format:Y-m-d'],
             'production_start_date' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}$/', 'date_format:Y-m-d'],
-            // Statuses default in the service (Status Produksi = Skrip, Status Talent = Menunggu).
+            // Statuses default in the service (Status Produksi = Skrip); Status Talent defaults to null (#216).
             'creative_status' => ['nullable', 'string', 'max:64'],
             'pic_division_id' => ['required', 'integer', 'min:1'],
             'pic_account_id' => ['required', 'integer', 'min:1'],
@@ -76,12 +76,7 @@ class StoreWorksheetContentRequest extends FormRequest
                     $this->validateActiveOption($validator, 'priority', 'priority', 'Prioritas');
                 }
 
-                if ($type !== null && $type !== 'Video' && $this->input('talent_status') !== null) {
-                    $validator->errors()->add(
-                        'talent_status',
-                        'Status Talent hanya berlaku untuk konten bertipe Video.',
-                    );
-                } elseif ($type === 'Video' && $this->input('talent_status') !== null) {
+                if ($this->input('talent_status') !== null) {
                     $this->validateActiveOption($validator, 'talent_status', 'talent', 'Status Talent');
                 }
 
