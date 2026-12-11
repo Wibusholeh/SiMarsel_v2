@@ -28,6 +28,10 @@ const { getTodayWibDate, validateContentForm, contentToForm, validatePublishedDa
     '../../resources/js/pages/create-konten/state.js'
 );
 
+const { INITIAL_CONTENTS } = await import('../../resources/js/pages/create-konten/fixtures.js');
+// createKonten() loads from the backend; these tests start from the fixture rows instead.
+const seededContents = () => ({ contents: INITIAL_CONTENTS.map((item) => ({ ...structuredClone(item), is_fixture: true })) });
+
 async function loadCreateKontenModule(fetchImpl) {
     const root = new URL('../../resources/js/pages/create-konten/', import.meta.url);
     const context = vm.createContext({
@@ -116,7 +120,7 @@ function createFakeBackend() {
                 r.published_date = body.published_date;
                 r.published_by = { id: 1, fullname: 'Rina Marketing' };
             }
-        } else if (!url.endsWith('/workflow')) {
+        } else if (!url.endsWith('/workflow') && !/\/contents\/\d+$/.test(url)) {
             return json(200, { data: null });
         }
         return json(200, { data: { ...r, assignment_history: [], production_status_history: [] } });
@@ -284,7 +288,7 @@ test('validatePublishedDate and edit-form validation require a past-or-today dat
 test('createKonten: fixture guards, candidate states, and backend PIC/talent/link updates', async () => {
     const { state, fetchImpl } = createFakeBackend();
     const { createKonten } = await loadCreateKontenModule(fetchImpl);
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
 
     // Fixture content never reaches the backend for PIC/Talent/Link.
     vmState.openDetail(1);
@@ -347,7 +351,7 @@ test('createKonten: fixture guards, candidate states, and backend PIC/talent/lin
 test('createKonten: Status Produksi uses the API, stamps today on Posted from Worksheet, and surfaces 403', async () => {
     const { state, fetchImpl } = createFakeBackend();
     const { createKonten } = await loadCreateKontenModule(fetchImpl);
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     vmState.contents[0].is_fixture = false;
     const today = getTodayWibDate();
 
@@ -387,7 +391,7 @@ test('createKonten: Status Produksi uses the API, stamps today on Posted from Wo
 test('createKonten edit form: leaving Posted is saved before the PIC change; entering Posted after it', async () => {
     const { state, fetchImpl } = createFakeBackend();
     const { createKonten } = await loadCreateKontenModule(fetchImpl);
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     await vmState.loadEditorCandidates();
     vmState.contents[0].is_fixture = false;
     const order = () => state.reqs.filter((r) => r.method === 'PATCH').map((r) => r.url.split('/').pop());
@@ -426,7 +430,7 @@ test('createKonten edit form: leaving Posted is saved before the PIC change; ent
 test('createKonten edit form: an already Posted content keeps an editable tanggal tayang', async () => {
     const { state, fetchImpl } = createFakeBackend();
     const { createKonten } = await loadCreateKontenModule(fetchImpl);
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     vmState.contents[0].is_fixture = false;
     vmState.contents[0].production_status = 'creative:7';
     vmState.contents[0].published_date = '2026-12-01';
@@ -460,7 +464,7 @@ test('createKonten edit form: an already Posted content keeps an editable tangga
     assert.equal(vmState.form.published_date, '2026-12-05');
 
     // Fixture content: Worksheet change to Posted stamps today locally and still shows the popup.
-    const fixture = createKonten();
+    const fixture = createKonten(seededContents());
     await fixture.updateContentProductionStatus(5, 'creative:7');
     assert.equal(fixture.contents.find((c) => c.id === 5).published_date, getTodayWibDate());
     assert.equal(fixture.postedInfo.open, true);
@@ -470,7 +474,7 @@ for (const type of ['Carousel', 'Singlepost']) {
     test(`createKonten edit form: ${type} saves and clears Talent and Status Talent through the API`, async () => {
         const { state, fetchImpl } = createFakeBackend();
         const { createKonten } = await loadCreateKontenModule(fetchImpl);
-        const vmState = createKonten();
+        const vmState = createKonten(seededContents());
         const content = vmState.contents.find((item) => item.type === type);
         content.is_fixture = false;
         content.talent_name = null;

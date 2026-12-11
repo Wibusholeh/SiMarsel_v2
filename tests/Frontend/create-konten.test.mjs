@@ -14,7 +14,6 @@ import {
     contentToForm,
     createEmptyForm,
     defaultFilters,
-    filterContents,
     formatReadableDate,
     hasActiveFilters,
     POSTED_STATUS_ID,
@@ -24,29 +23,10 @@ import {
     validateResultLink,
 } from '../../resources/js/pages/create-konten/state.js';
 
-test('filterContents filters by type, search, app, status, editor, division, and deadline', () => {
-    const editors = INITIAL_OPTIONS.editors;
-
-    const onlyVideo = filterContents(INITIAL_CONTENTS, { ...defaultFilters(), type: 'Video' }, editors);
-    assert.ok(onlyVideo.length > 0);
-    assert.ok(onlyVideo.every((item) => item.type === 'Video'));
-
-    const onlyCarousel = filterContents(INITIAL_CONTENTS, { ...defaultFilters(), type: 'Carousel' }, editors);
-    assert.ok(onlyCarousel.length > 0);
-    assert.ok(onlyCarousel.every((item) => item.type === 'Carousel'));
-
-    const bySearch = filterContents(INITIAL_CONTENTS, { ...defaultFilters(), search: '#V-' }, editors);
-    assert.ok(bySearch.length > 0);
-    assert.ok(bySearch.every((item) => item.code.includes('#V-')));
-
-    const unassignedDivision = filterContents(INITIAL_CONTENTS, { ...defaultFilters(), divisionId: 'none' }, editors);
-    assert.ok(unassignedDivision.every((item) => {
-        const ed = editors.find((e) => e.id === item.editor_account_id);
-        return ed?.division_id === null || ed?.division_id === undefined;
-    }));
-
+test('hasActiveFilters tells default filters from a chosen one', () => {
     assert.equal(hasActiveFilters(defaultFilters()), false);
     assert.equal(hasActiveFilters({ ...defaultFilters(), type: 'Singlepost' }), true);
+    assert.equal(hasActiveFilters({ ...defaultFilters(), search: 'promo' }), true);
 });
 
 test('validateContentForm rejects missing app, empty title, and malformed deadline', () => {
@@ -59,10 +39,12 @@ test('validateContentForm rejects missing app, empty title, and malformed deadli
     assert.ok(errors.app);
     assert.ok(errors.title);
     assert.ok(errors.upload_date);
+    assert.match(errors.editor_account_id, /PIC Produksi wajib/, 'Create requires a PIC (backend contract)');
 
     form.app = 'app:1';
     form.title = 'Judul Valid';
     form.upload_date = '2026-12-01';
+    form.editor_account_id = 201;
     assert.deepEqual(validateContentForm(form), {});
 });
 

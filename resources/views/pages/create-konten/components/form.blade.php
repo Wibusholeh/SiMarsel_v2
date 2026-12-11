@@ -808,6 +808,31 @@
                         <p x-show="formErrors.title" class="mt-1 text-xs text-[#DC2626]" x-text="formErrors.title"></p>
                     </div>
 
+                    {{-- PIC Produksi (Create Mode only; wajib oleh backend, Edit Mode memakai tile Kontrol produksi) --}}
+                    <div x-show="form.mode === 'create'" x-cloak class="sm:col-span-2">
+                        <label for="form-create-pic" class="mb-1.5 block text-xs font-medium" :class="darkMode ? 'text-[#CBD5E1]' : 'text-[#334155]'">
+                            PIC Produksi <span class="text-[#DC2626]">*</span>
+                        </label>
+                        <select
+                            id="form-create-pic"
+                            data-field="create-pic"
+                            @change="selectFormField('editor_account_id', Number($event.target.value) || null); delete formErrors.editor_account_id"
+                            :disabled="editorCandidatesLoading"
+                            class="h-10 w-full rounded-lg border px-3 text-sm focus:border-[#3D5A80] focus:outline-none"
+                            :class="[
+                                darkMode ? 'border-field-line bg-field text-[#E8EDF2]' : 'border-field-line bg-field text-[#17212B]',
+                                formErrors.editor_account_id ? 'border-[#DC2626]' : ''
+                            ]"
+                        >
+                            <option value="" :selected="form.editor_account_id === null" x-text="editorCandidatesLoading ? 'Memuat kandidat PIC...' : 'Pilih PIC Produksi'"></option>
+                            <template x-for="ed in editorCandidates" :key="ed.id">
+                                <option :value="ed.id" :selected="form.editor_account_id === ed.id" x-text="`${ed.fullname} · ${ed.division_name ?? 'Tanpa Divisi'}`"></option>
+                            </template>
+                        </select>
+                        <p x-show="formErrors.editor_account_id" class="mt-1 text-xs text-[#DC2626]" x-text="formErrors.editor_account_id"></p>
+                        <p x-show="!formErrors.editor_account_id && editorCandidatesError" class="mt-1 text-xs text-[#DC2626]" x-text="editorCandidatesError"></p>
+                    </div>
+
                     {{-- Deadline (Animated Mini Calendar Popover matching Worksheet - Create Mode only; Edit Mode uses top Production Controls) --}}
                     <div x-show="form.mode === 'create'" class="relative" @click.outside="if (openMenu === 'form-deadline') openMenu = null">
                         <label class="mb-1.5 block text-xs font-medium" :class="darkMode ? 'text-[#CBD5E1]' : 'text-[#334155]'">
@@ -1627,7 +1652,7 @@
             :class="darkMode ? 'border-tile-line bg-[#141B23]' : 'border-tile-line bg-white'"
         >
             <p class="text-xs" :class="darkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'">
-                Pastikan kolom wajib Apps dan Judul konten sudah terisi sebelum menyimpan.
+                Pastikan kolom wajib Apps, Judul konten, dan PIC Produksi sudah terisi sebelum menyimpan.
             </p>
             <div class="flex items-center justify-end gap-2">
                 <button

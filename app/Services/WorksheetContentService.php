@@ -39,6 +39,9 @@ class WorksheetContentService
 
     private const TYPE_NO_ATTEMPTS = 3;
 
+    /** Worksheet-only deadline filter value: contents that have no deadline (upload_date) yet. */
+    public const DEADLINE_NONE = 'none';
+
     public function __construct(
         private ContentWorkflowService $workflowService,
         private CreativeDeskDashboardRepository $dashboardRepository,
@@ -60,6 +63,7 @@ class WorksheetContentService
         ?string $deadline = null,
         ?string $queueGroup = null,
         array $deadlinePeriod = [null, null],
+        ?string $search = null,
         ?string $picMetric = null,
     ): LengthAwarePaginator {
         $query = Content::query()->withWorksheetRelations()->with(['pic.division', 'picDivision']);
@@ -73,21 +77,22 @@ class WorksheetContentService
 
         $query->active();
 
-        if ($deadline !== null) {
+        if ($deadline === self::DEADLINE_NONE) {
+            $this->applyWithoutDeadline($query, $filter);
+        } elseif ($deadline !== null) {
             $this->applyDeadlineLink($query, $deadline, $deadlinePeriod);
         } elseif ($queueGroup !== null) {
             $query->whereIn('contents.production_status', $this->queueService->statusOptionIdsForGroup($queueGroup));
             $this->dashboardRepository->applyUploadDatePeriodWithCreatedFallback($query->getQuery(), $filter);
         } else {
-            $query->where('contents.created_date', '>=', $filter->dateFrom());
-
-            $nextDay = $filter->nextDayDateString();
-            if ($nextDay !== null) {
-                $query->where('contents.created_date', '<', $nextDay);
-            }
+            $this->applyCreatedDatePeriod($query, $filter);
         }
 
         $query
+            ->when($search !== null, fn (Builder $q) => $q->whereRaw(
+                "contents.title LIKE ? ESCAPE '!'",
+                ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%'],
+            ))
             ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
             ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
             ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.production_status', $filter->statuses))
@@ -98,6 +103,33 @@ class WorksheetContentService
             ->orderByDesc('contents.created_date')
             ->orderByDesc('contents.id')
             ->paginate($perPage);
+    }
+
+    /**
+     * Period on contents.created_date, half-open [dateFrom, nextDay) (uses contents_created_date_index).
+     *
+     * @param  Builder<Content>  $query
+     */
+    private function applyCreatedDatePeriod(Builder $query, CreativeDeskDashboardFilter $filter): void
+    {
+        $query->where('contents.created_date', '>=', $filter->dateFrom());
+
+        $nextDay = $filter->nextDayDateString();
+        if ($nextDay !== null) {
+            $query->where('contents.created_date', '<', $nextDay);
+        }
+    }
+
+    /**
+     * Non-Posted contents that have no deadline yet. They have no upload_date to filter on, so the period is created_date.
+     *
+     * @param  Builder<Content>  $query
+     */
+    private function applyWithoutDeadline(Builder $query, CreativeDeskDashboardFilter $filter): void
+    {
+        $query->whereNull('contents.upload_date');
+        $this->dashboardRepository->applyNotPostedStatus($query->getQuery());
+        $this->applyCreatedDatePeriod($query, $filter);
     }
 
     /**

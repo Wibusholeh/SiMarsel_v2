@@ -475,7 +475,7 @@ class WorksheetContentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['type_no']);
 
-        // Carousel with Video-only sheet keys -> 422 (Status Talent is allowed on every type since #216).
+        // Carousel with a Video-only sheet key -> 422 (talent_status is allowed on every type).
         $this->postJson(self::ENDPOINT, [
             'title' => 'Carousel Salah Field',
             'app' => 'app:1',
@@ -484,7 +484,8 @@ class WorksheetContentTest extends TestCase
             'sheet' => ['caption_tiktok' => 'Tidak boleh di Carousel'],
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['sheet']);
+            ->assertJsonValidationErrors(['sheet'])
+            ->assertJsonMissingValidationErrors(['talent_status']);
 
         // Dedicated-endpoint fields rejected on create -> 422.
         $this->postJson(self::ENDPOINT, [
@@ -695,7 +696,7 @@ class WorksheetContentTest extends TestCase
         $this->actingAs($this->picCreative)->postJson(self::ENDPOINT, [...$payload, 'title' => 'Konten Creative'])->assertCreated();
     }
 
-    public function test_store_defaults_initial_statuses_by_master_semantic_and_still_blocks_ready_and_posted(): void
+    public function test_store_defaults_production_status_by_master_semantic_leaves_status_talent_empty_and_blocks_ready_and_posted(): void
     {
         $this->actingAs($this->user);
         $base = ['title' => 'Default Status', 'app' => 'app:1', ...$this->picPayload()];
@@ -708,7 +709,7 @@ class WorksheetContentTest extends TestCase
         $this->assertArrayNotHasKey('script_status', $video);
         $this->assertArrayNotHasKey('qc_status', $video);
 
-        // Status Talent starts empty on every type (#216).
+        // Status Talent starts empty for every type.
         $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel'])
             ->assertCreated()
             ->assertJsonPath('data.production_status', 'creative:1')
@@ -725,11 +726,15 @@ class WorksheetContentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['production_status']);
 
-        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel', 'talent_status' => 'talent:2'])
-            ->assertCreated()
-            ->assertJsonPath('data.talent_status', 'talent:2');
+        // A chosen Status Talent is stored for every content type.
+        foreach (['Video', 'Carousel', 'Singlepost'] as $type) {
+            $this->postJson(self::ENDPOINT, [...$base, 'type' => $type, 'talent_status' => 'talent:2'])
+                ->assertCreated()
+                ->assertJsonPath('data.talent_status', 'talent:2');
+        }
 
-        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Singlepost', 'talent_status' => 'creative:1'])
+        // Only an active Status Talent option is accepted.
+        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel', 'talent_status' => 'creative:1'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['talent_status']);
     }
@@ -867,6 +872,53 @@ class WorksheetContentTest extends TestCase
         $this->postJson(self::ENDPOINT, [...$payload, 'type_no' => 90])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['type_no']);
+    }
+
+    public function test_index_searches_titles_and_lists_contents_without_a_deadline_in_the_backend(): void
+    {
+        // Today is 2026-12-07 (frozen in setUp).
+        $make = fn (string $title, ?string $uploadDate, string $status, string $created = '2026-12-01', array $extra = []) => Content::factory()->create([
+            'title' => $title,
+            'upload_date' => $uploadDate,
+            'production_status' => $status,
+            'created_date' => $created,
+            ...$extra,
+        ]);
+        $make('Promo Natal', '2026-12-20', 'creative:2');
+        $make('PROMO akhir tahun', null, 'creative:3');
+        $make('Diskon 50% hari ini', null, 'creative:1');
+        $make('Diskon 50x', null, 'creative:1', '2026-11-20');
+        $make('Tayang tanpa deadline', null, 'creative:7');
+        $make('Arsip tanpa deadline', null, 'creative:3', '2026-12-01', ['archived' => true]);
+        $make('Konten biasa', '2026-12-10', 'creative:1');
+
+        $this->actingAs($this->user);
+        $call = fn (string $query) => $this->getJson(self::ENDPOINT.'?date_from=2026-12-01&date_to=2026-12-31&'.$query)->assertOk();
+        $titles = fn (string $query) => collect($call($query)->json('data'))->pluck('title')->sort()->values()->all();
+
+        // Title search is case-insensitive, trimmed, and combines with the other filters and the total.
+        $this->assertSame(['PROMO akhir tahun', 'Promo Natal'], $titles('search=promo'));
+        $this->assertSame(['PROMO akhir tahun', 'Promo Natal'], $titles('search=+PROMO+'));
+        $this->assertSame(['Promo Natal'], $titles('search=promo&statuses[]=creative:2'));
+        $this->assertSame(2, $call('search=promo')->json('meta.total'));
+        $this->assertSame('promo', $call('search=promo')->json('meta.search'));
+        $this->assertSame([], $titles('search=tidak-ada'));
+
+        // % and _ are searched literally, not as wildcards.
+        $this->assertSame(['Diskon 50% hari ini'], $titles('search=50%25'));
+        $this->assertCount(5, $titles('search='), 'a blank search does not filter');
+
+        // deadline=none: not archived, not Posted, no upload_date, period on created_date.
+        $this->assertSame(['Diskon 50% hari ini', 'PROMO akhir tahun'], $titles('deadline=none'));
+        $this->assertSame('created_date', $call('deadline=none')->json('meta.date_basis'));
+        $this->assertSame('none', $call('deadline=none')->json('meta.deadline'));
+        $this->assertSame(['PROMO akhir tahun'], $titles('deadline=none&search=promo'));
+        $this->assertSame(['Diskon 50x'], collect($this->getJson(self::ENDPOINT.'?month=2026-11&deadline=none')->assertOk()->json('data'))->pluck('title')->all());
+
+        // The search is limited in length and cannot be sent as a list.
+        $this->getJson(self::ENDPOINT.'?search='.str_repeat('a', 101))->assertUnprocessable()->assertJsonValidationErrors(['search']);
+        $this->getJson(self::ENDPOINT.'?search[]=a')->assertUnprocessable()->assertJsonValidationErrors(['search']);
+        $this->getJson(self::ENDPOINT.'?deadline=none&queue_group=qc')->assertUnprocessable()->assertJsonValidationErrors(['queue_group']);
     }
 
     public function test_index_pic_metric_drilldown_matches_the_contribution_endpoint_rows(): void

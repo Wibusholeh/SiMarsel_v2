@@ -34,8 +34,9 @@
         :class="darkMode ? 'border-tile-line bg-[#151B22]' : 'border-tile-line bg-white'"
     >
         <div>
-            <p class="text-[11px]" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'">Resume konten (Nov 2026)</p>
+            <p class="text-[11px]" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'" x-text="`Resume konten (${activePeriod.badge.replace(' WIB', '')})`">Resume konten</p>
             <p class="mt-0.5 text-sm font-bold tabular-nums" x-text="`${summary.total} konten`"></p>
+            <p x-show="summary.partial" x-cloak class="text-[10px]" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'">Rincian lain dihitung dari halaman ini</p>
         </div>
         <div>
             <p class="text-[11px]" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'">Komposisi tipe</p>
@@ -92,7 +93,7 @@
                 <input
                     type="search"
                     x-model="filters.search"
-                    @input="page = 1"
+                    @input.debounce.400ms="searchContents()"
                     placeholder="Cari judul konten"
                     aria-label="Cari judul konten"
                     class="h-9 w-full rounded-lg border pr-3 pl-9 text-xs transition-colors focus:outline-none"
@@ -208,28 +209,30 @@
                             </template>
                         </div>
 
-                        {{-- Mini Calendar (November 2026) --}}
+                        {{-- Mini Calendar: klik dua tanggal untuk rentang custom --}}
                         <div class="p-3">
                             <div class="mb-2.5 flex items-center justify-between text-xs font-semibold">
-                                <span class="opacity-50">&lsaquo;</span>
-                                <span x-text="periodPreset === 'last_month' ? 'Oktober 2026' : 'November 2026'"></span>
-                                <span class="opacity-50">&rsaquo;</span>
+                                <button type="button" @click="shiftPeriodCalendar(-1)" aria-label="Bulan sebelumnya" class="rounded px-1.5 hover:bg-black/5">&lsaquo;</button>
+                                <span x-text="periodCalendarLabel"></span>
+                                <button type="button" @click="shiftPeriodCalendar(1)" aria-label="Bulan berikutnya" class="rounded px-1.5 hover:bg-black/5">&rsaquo;</button>
                             </div>
                             <div class="mb-1.5 grid grid-cols-7 text-center text-[10px] font-medium" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#64748B]'">
                                 <span>Sn</span><span>Sl</span><span>Rb</span><span>Km</span><span>Jm</span><span>Sb</span><span>Mg</span>
                             </div>
                             <div class="grid grid-cols-7 gap-y-1 text-center text-[11px] tabular-nums">
-                                <span class="col-span-6"></span>
-                                <template x-for="day in 30" :key="day">
-                                    <span
+                                <template x-for="blank in periodCalendarBlanks" :key="`b-${blank}`"><span></span></template>
+                                <template x-for="d in periodCalendarDays" :key="d.iso">
+                                    <button
+                                        type="button"
+                                        @click="pickPeriodDay(d.iso)"
                                         class="inline-flex h-6 items-center justify-center font-medium transition-colors"
-                                        :class="day === activePeriod.start || day === activePeriod.end
+                                        :class="d.edge
                                             ? (darkMode ? 'rounded-md bg-[#8FB0D6] text-[#151B22] font-bold' : 'rounded-md bg-[#3D5A80] text-white font-bold')
-                                            : (day > activePeriod.start && day < activePeriod.end)
+                                            : d.inRange
                                                 ? (darkMode ? 'bg-[#1D2C3D] text-[#E8EDF2]' : 'bg-[#EDF2F8] text-[#17212B]')
-                                                : (darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]')"
-                                        x-text="day"
-                                    ></span>
+                                                : (darkMode ? 'text-[#9AA6B2] hover:bg-[#1B232C]' : 'text-[#556270] hover:bg-[#F5F7FA]')"
+                                        x-text="d.day"
+                                    ></button>
                                 </template>
                             </div>
                         </div>
@@ -402,15 +405,6 @@
                                 <svg x-show="String(filters.divisionId) === String(div.id)" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                             </button>
                         </template>
-                        <button
-                            type="button"
-                            @click="selectFilter('divisionId', 'none')"
-                            class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors"
-                            :class="filters.divisionId === 'none' ? (darkMode ? 'bg-[#1D2C3D] text-[#8FB0D6] font-semibold' : 'bg-[#EDF2F8] text-[#3D5A80] font-semibold') : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
-                        >
-                            <span>Tanpa Divisi</span>
-                            <svg x-show="filters.divisionId === 'none'" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                        </button>
                     </div>
                 </div>
 
@@ -533,7 +527,7 @@
     <div x-show="uiState === 'success'">
         {{-- Empty State: No Content at All --}}
         <div
-            x-show="contents.length === 0"
+            x-show="contents.length === 0 && !worksheetFiltered"
             x-cloak
             data-state="empty"
             class="rounded-xl border px-6 py-12 text-center"
@@ -556,7 +550,7 @@
 
         {{-- Empty State: Filtered Result Empty --}}
         <div
-            x-show="contents.length > 0 && filteredContents.length === 0"
+            x-show="filteredContents.length === 0 && (contents.length > 0 || worksheetFiltered)"
             x-cloak
             data-state="empty-filter"
             class="rounded-xl border px-6 py-10 text-center"
@@ -564,7 +558,7 @@
         >
             <p class="text-sm font-semibold">Tidak ada konten yang cocok dengan filter aktif</p>
             <p class="mt-1 text-xs" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'">
-                Coba ubah filter tipe, Apps, atau kata kunci pencarian
+                Coba ubah filter tipe, Apps, periode, atau kata kunci pencarian
             </p>
             <button
                 type="button"
@@ -769,12 +763,12 @@
                 class="flex items-center justify-between border-t px-4 py-3 text-xs"
                 :class="darkMode ? 'border-tile-line text-[#9AA6B2]' : 'border-tile-line text-[#556270]'"
             >
-                <span x-text="`Menampilkan ${paginatedContents.length} dari ${filteredContents.length} konten · Klik baris untuk membuka Detail Konten`"></span>
+                <span x-text="`Menampilkan ${paginatedContents.length} dari ${totalContents} konten · Klik baris untuk membuka Detail Konten`"></span>
                 <div class="flex items-center gap-1.5">
                     <button
                         type="button"
                         :disabled="page <= 1"
-                        @click="page = Math.max(1, page - 1)"
+                        @click="goToPage(page - 1)"
                         class="rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-40"
                         :class="darkMode ? 'border-field-line text-[#E8EDF2]' : 'border-field-line text-[#17212B]'"
                     >
@@ -784,7 +778,7 @@
                     <button
                         type="button"
                         :disabled="page >= totalPages"
-                        @click="page = Math.min(totalPages, page + 1)"
+                        @click="goToPage(page + 1)"
                         class="rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-40"
                         :class="darkMode ? 'border-field-line text-[#E8EDF2]' : 'border-field-line text-[#17212B]'"
                     >

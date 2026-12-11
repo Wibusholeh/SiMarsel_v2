@@ -1,6 +1,12 @@
 import { errorMessage, http, validationErrors } from '../../http.js';
 import { POSTED_STATUS_ID, computeDeadlineMeta, getTodayWibDate, isContentPosted } from './state.js';
 
+const TYPE_CODE_PREFIX = { Video: 'V', Carousel: 'C', Singlepost: 'S' };
+
+// Worksheet Deadline filter id -> `deadline` query value of GET /contents (categories of the Dashboard Deadline panel;
+// 'none' = Belum ditetapkan, contents without a deadline).
+const DEADLINE_QUERY = { overdue: 'overdue', today: 'due_today', upcoming: 'upcoming', none: 'none' };
+
 const BASE = '/api/creative-desk/contents';
 
 export function formatWibTimestamp(isoString) {
@@ -306,13 +312,25 @@ export function describeCreateKontenError(error, fallback = 'Terjadi kesalahan s
         if (picError) {
             fields.editor_account_id = picError;
         }
-        for (const key of ['talent_name', 'talent_status', 'link', 'production_status', 'published_date']) {
+        for (const key of ['talent_name', 'talent_status', 'link', 'production_status', 'published_date', 'title', 'app', 'priority', 'notes', 'type', 'type_no']) {
             if (rawFields[key]) {
                 fields[key] = rawFields[key];
             }
         }
+        // sheet.stages.0.script and similar nested keys are reported on the sheet as a whole.
+        const sheetError = rawFields.sheet || Object.entries(rawFields).find(([key]) => key.startsWith('sheet.'))?.[1];
+        if (sheetError) {
+            fields.sheet = sheetError;
+        }
         const message =
             rawFields.content ||
+            fields.title ||
+            fields.app ||
+            fields.type ||
+            fields.type_no ||
+            fields.priority ||
+            fields.notes ||
+            fields.sheet ||
             picError ||
             rawFields.talent_name ||
             rawFields.talent_status ||
@@ -341,4 +359,151 @@ export function describeCreateKontenError(error, fallback = 'Terjadi kesalahan s
     }
 
     return { kind: 'server', message: errorMessage(error, fallback), fields: {} };
+}
+
+/**
+ * Map a Worksheet API item (WorksheetContentResource / WorksheetContentDetailResource) to the content shape the UI uses.
+ * Histories (events) come from the detail response through mergeWorkflowState.
+ */
+export function mapWorksheetContent(item, referenceDate = getTodayWibDate()) {
+    const deadlineMeta = computeDeadlineMeta(item.upload_date ?? null, referenceDate, {
+        isPosted: isContentPosted({ production_status: item.production_status }),
+    });
+    const prefix = TYPE_CODE_PREFIX[item.type] ?? 'V';
+
+    return {
+        id: item.id,
+        code: `#${prefix}-${String(item.type_no ?? item.id).padStart(3, '0')}`,
+        type: item.type,
+        type_no: item.type_no ?? null,
+        app: item.app,
+        title: item.title,
+        priority: item.priority,
+        created_date: item.created_date ?? null,
+        upload_date: item.upload_date ?? null,
+        deadline_state: deadlineMeta.deadline_state,
+        deadline_note: deadlineMeta.deadline_note,
+        production_status: item.production_status,
+        talent_status: item.talent_status ?? null,
+        talent_name: item.talent_name ?? null,
+        editor_account_id: toNullableNumber(item.pic_account_id),
+        pic_division_id: toNullableNumber(item.pic_division_id),
+        link: item.link ?? null,
+        link_at: item.link_at ? formatWibTimestamp(item.link_at) : null,
+        notes: item.notes ?? null,
+        published_url: item.published_url ?? null,
+        published_date: item.published_date ?? null,
+        published_by_name: null,
+        archived: Boolean(item.archived),
+        sheet: item.sheet ?? {},
+        events: [],
+        is_fixture: false,
+    };
+}
+
+/**
+ * Query string for GET /contents following the shared SAV-3 / SAV-16 filter contract.
+ * `period` is { month } or { dateFrom, dateTo }; filter values of 'all' are not sent.
+ */
+export function buildWorksheetQuery({ filters = {}, period = {}, page = 1, perPage = 10 } = {}) {
+    const params = new URLSearchParams();
+    const deadline = DEADLINE_QUERY[filters.deadline];
+    if (deadline) {
+        params.set('deadline', deadline);
+    }
+    if (deadline === 'overdue' && period.dateTo) {
+        // Overdue is open-ended backwards like the Dashboard panel: only the end of the period is sent.
+        params.set('date_to', period.dateTo);
+    } else if (period.month) {
+        params.set('month', period.month);
+    } else if (period.dateFrom && period.dateTo) {
+        params.set('date_from', period.dateFrom);
+        params.set('date_to', period.dateTo);
+    }
+    const append = (key, value) => {
+        if (value !== undefined && value !== null && value !== '' && value !== 'all') {
+            params.append(`${key}[]`, String(value));
+        }
+    };
+    append('apps', filters.app);
+    append('types', filters.type);
+    append('statuses', filters.productionStatus);
+    append('pic_ids', filters.editorId);
+    append('division_ids', filters.divisionId);
+    const search = String(filters.search ?? '').trim();
+    if (search !== '') {
+        params.set('search', search);
+    }
+    params.set('page', String(page));
+    params.set('per_page', String(perPage));
+    return params.toString();
+}
+
+export async function fetchWorksheetContents(query = {}) {
+    const response = await http(`${BASE}?${buildWorksheetQuery(query)}`);
+    const meta = response?.meta ?? {};
+    const perPage = Number(meta.per_page) || query.perPage || 10;
+    const total = Number(meta.total) || 0;
+    return {
+        items: (Array.isArray(response?.data) ? response.data : []).map((item) => mapWorksheetContent(item)),
+        meta: {
+            page: Number(meta.current_page) || 1,
+            perPage,
+            total,
+            lastPage: Number(meta.last_page) || Math.max(1, Math.ceil(total / perPage)),
+        },
+    };
+}
+
+export async function fetchWorksheetContent(contentId) {
+    const response = await http(`${BASE}/${encodeURIComponent(contentId)}`);
+    return response?.data ?? null;
+}
+
+export async function createWorksheetContent(payload) {
+    const response = await http(BASE, { method: 'POST', body: payload });
+    return response?.data ?? null;
+}
+
+export async function updateWorksheetContent(contentId, payload) {
+    const response = await http(`${BASE}/${encodeURIComponent(contentId)}`, { method: 'PATCH', body: payload });
+    return response?.data ?? null;
+}
+
+/** Master options for the Worksheet filters (Apps, Status Produksi, Divisi, PIC) from the shared Dashboard filter endpoint. */
+export async function fetchWorksheetFilterOptions() {
+    const response = await http('/api/creative-desk/dashboard/filters');
+    return response?.data ?? response ?? {};
+}
+
+// Presentation only: the badge color of a Status Produksi follows its backend semantic (the status values themselves are not remapped).
+function statusUiSemantic(semantic, index) {
+    if (semantic === 'Revision') {
+        return 'danger';
+    }
+    if (semantic === 'Posted') {
+        return 'success';
+    }
+    return index === 0 ? 'neutral' : 'info';
+}
+
+/** Turn the /dashboard/filters response into the option lists the Worksheet uses. Archived options only keep their label. */
+export function mapWorksheetFilterOptions(data = {}) {
+    const apps = Array.isArray(data.apps) ? data.apps : [];
+    const statuses = (Array.isArray(data.statuses) ? data.statuses : []).slice().sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+    const labelsOf = (list) => Object.fromEntries(list.map((item) => [item.id, item.label]));
+    const activeStatuses = statuses.filter((st) => !st.archived);
+
+    return {
+        apps: apps.filter((app) => !app.archived).map(({ id, label }) => ({ id, label })),
+        productionStatuses: activeStatuses.map((st, index) => ({
+            id: st.id,
+            label: st.label,
+            stage: index + 1,
+            semantic: statusUiSemantic(st.semantic, index),
+        })),
+        divisions: (Array.isArray(data.divisions) ? data.divisions : []).map(({ id, name }) => ({ id, name })),
+        editors: (Array.isArray(data.pics) ? data.pics : []).map(normalizeEditorAccount).filter(Boolean),
+        labels: { apps: labelsOf(apps), productionStatuses: labelsOf(statuses) },
+    };
 }

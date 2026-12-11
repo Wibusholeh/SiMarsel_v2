@@ -11,6 +11,7 @@ import {
     toUrlQuery,
 } from './filter-state';
 import { PRESETS, calendarDays, formatRange, monthLabel, pickDate, presetRange, shiftMonth } from './period';
+import creativeDeskContribution from './contribution';
 import creativeDeskDeadline from './deadline';
 import creativeDeskQueue from './queue';
 import creativeDeskTarget from './target';
@@ -270,6 +271,7 @@ export function createCreativeDeskDashboard(today) {
 }
 
 Alpine.data('creativeDeskDashboard', createCreativeDeskDashboard);
+Alpine.data('creativeDeskContribution', creativeDeskContribution);
 Alpine.data('creativeDeskDeadline', creativeDeskDeadline);
 Alpine.data('creativeDeskQueue', creativeDeskQueue);
 Alpine.data('creativeDeskTarget', creativeDeskTarget);

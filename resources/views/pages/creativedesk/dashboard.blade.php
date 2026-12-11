@@ -71,6 +71,14 @@
             'emptyTitle' => 'Belum ada target dan capaian untuk filter ini.',
             'emptyText' => 'Target kalender maupun target KPI individu belum tersedia pada filter terpilih.',
         ])
-        @include('pages.creativedesk.components.panel', ['key' => 'contribution', 'title' => 'Kontribusi editing'])
+        @include('pages.creativedesk.components.panel', [
+            'key' => 'contribution',
+            'title' => 'Kontribusi PIC Produksi',
+            'alpine' => 'creativeDeskContribution',
+            'header' => 'pages.creativedesk.components.contribution-header',
+            'content' => 'pages.creativedesk.components.contribution-content',
+            'emptyTitle' => 'Belum ada kontribusi PIC Produksi untuk filter ini.',
+            'emptyText' => 'Tidak ada penugasan maupun produksi selesai pada filter terpilih.',
+        ])
     </div>
 @endsection

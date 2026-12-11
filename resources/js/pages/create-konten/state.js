@@ -163,6 +163,10 @@ export function validateContentForm(form) {
         errors.upload_date = 'Format tanggal deadline harus YYYY-MM-DD.';
     }
 
+    if (form.mode === 'create' && (form.editor_account_id === null || form.editor_account_id === undefined)) {
+        errors.editor_account_id = 'PIC Produksi wajib dipilih.';
+    }
+
     if (form.mode === 'edit') {
         const linkError = validateResultLink(form.link);
         if (linkError) {
@@ -199,8 +203,35 @@ export function validateContentForm(form) {
     return errors;
 }
 
+export function buildSheet(form) {
+    if (form.type === 'Video') {
+        return {
+            concept: form.video.concept,
+            stages: form.video.stages.map((stage) => ({ ...stage })),
+            caption_tiktok: form.video.caption_tiktok,
+            caption_instagram: form.video.caption_instagram,
+        };
+    }
+
+    if (form.type === 'Carousel') {
+        return {
+            theme: form.carousel.theme,
+            slides: form.carousel.slides.map((slide) => ({ ...slide })),
+            caption_instagram: form.carousel.caption_instagram,
+        };
+    }
+
+    return {
+        reference: form.singlepost.reference,
+        visual_hook: form.singlepost.visual_hook,
+        image_direction: form.singlepost.image_direction,
+        body_cta: form.singlepost.body_cta,
+        caption_instagram: form.singlepost.caption_instagram,
+    };
+}
+
 export function buildContentPayload(form) {
-    const base = {
+    return {
         app: form.app,
         type: form.type,
         title: String(form.title ?? '').trim(),
@@ -209,41 +240,66 @@ export function buildContentPayload(form) {
         notes: String(form.notes ?? '').trim() || null,
         talent_status: form.talent_status || null,
         talent_name: form.talent_name || null,
+        sheet: buildSheet(form),
     };
+}
 
-    if (form.type === 'Video') {
-        return {
-            ...base,
-            sheet: {
-                concept: form.video.concept,
-                stages: form.video.stages.map((stage) => ({ ...stage })),
-                caption_tiktok: form.video.caption_tiktok,
-                caption_instagram: form.video.caption_instagram,
-            },
-        };
-    }
-
-    if (form.type === 'Carousel') {
-        return {
-            ...base,
-            sheet: {
-                theme: form.carousel.theme,
-                slides: form.carousel.slides.map((slide) => ({ ...slide })),
-                caption_instagram: form.carousel.caption_instagram,
-            },
-        };
-    }
-
-    return {
-        ...base,
-        sheet: {
-            reference: form.singlepost.reference,
-            visual_hook: form.singlepost.visual_hook,
-            image_direction: form.singlepost.image_direction,
-            body_cta: form.singlepost.body_cta,
-            caption_instagram: form.singlepost.caption_instagram,
-        },
+/**
+ * Body of POST /contents. Talent, Link Hasil and Status are not sent: they have dedicated endpoints (SAV-41),
+ * and the Status Produksi / Status Talent start values are set by the backend.
+ */
+export function buildCreatePayload(form, picDivisionId) {
+    const payload = {
+        app: form.app,
+        type: form.type,
+        title: String(form.title ?? '').trim(),
+        priority: form.priority,
+        notes: String(form.notes ?? '').trim() || null,
+        pic_division_id: picDivisionId,
+        pic_account_id: form.editor_account_id,
+        sheet: buildSheet(form),
     };
+    if (form.upload_date) {
+        payload.upload_date = form.upload_date;
+    }
+    return payload;
+}
+
+function stableStringify(value) {
+    return JSON.stringify(value, (key, nested) => (
+        nested && typeof nested === 'object' && !Array.isArray(nested)
+            ? Object.fromEntries(Object.entries(nested).sort(([a], [b]) => a.localeCompare(b)))
+            : nested
+    ));
+}
+
+/**
+ * Body of PATCH /contents/{id}: only the Worksheet fields the user changed (title, app, priority, notes, sheet).
+ * Returns null when nothing changed so no request is sent.
+ */
+export function buildUpdatePayload(form, previous) {
+    const baseline = contentToForm(previous);
+    const payload = {};
+    const next = {
+        title: String(form.title ?? '').trim(),
+        app: form.app,
+        priority: form.priority,
+        notes: String(form.notes ?? '').trim() || null,
+        sheet: buildSheet(form),
+    };
+    const before = {
+        title: String(baseline.title ?? '').trim(),
+        app: baseline.app,
+        priority: baseline.priority,
+        notes: String(baseline.notes ?? '').trim() || null,
+        sheet: buildSheet(baseline),
+    };
+    for (const key of Object.keys(next)) {
+        if (stableStringify(next[key]) !== stableStringify(before[key])) {
+            payload[key] = next[key];
+        }
+    }
+    return Object.keys(payload).length > 0 ? payload : null;
 }
 
 export function computeCompletion(form) {
@@ -317,46 +373,6 @@ export function computeCompletion(form) {
 
     const completed = items.filter((item) => item.status === 'ok').length;
     return { completed, total: items.length, percent: Math.round((completed / items.length) * 100), items };
-}
-
-export function filterContents(contents, filters, editors) {
-    const query = String(filters.search ?? '').trim().toLowerCase();
-    const editorById = new Map(editors.map((editor) => [editor.id, editor]));
-
-    return contents.filter((item) => {
-        if (!filters.includeArchived && item.archived) {
-            return false;
-        }
-        if (filters.type !== 'all' && item.type !== filters.type) {
-            return false;
-        }
-        if (filters.app !== 'all' && item.app !== filters.app) {
-            return false;
-        }
-        if (filters.productionStatus !== 'all' && item.production_status !== filters.productionStatus) {
-            return false;
-        }
-        if (filters.editorId !== 'all' && String(item.editor_account_id ?? '') !== String(filters.editorId)) {
-            return false;
-        }
-        if (filters.divisionId !== 'all') {
-            const editor = editorById.get(item.editor_account_id);
-            const divKey = editor?.division_id === null || editor?.division_id === undefined ? 'none' : String(editor.division_id);
-            if (divKey !== String(filters.divisionId)) {
-                return false;
-            }
-        }
-        if (filters.deadline !== 'all' && item.deadline_state !== filters.deadline) {
-            return false;
-        }
-        if (query) {
-            const haystack = `${item.code} ${item.title}`.toLowerCase();
-            if (!haystack.includes(query)) {
-                return false;
-            }
-        }
-        return true;
-    });
 }
 
 export function hasActiveFilters(filters) {
@@ -690,5 +706,79 @@ export function applyContentEdit(
         error: null,
         errors: {},
         content: updated,
+    };
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function parseIso(iso) {
+    const [year, month, day] = String(iso).split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+}
+
+function toIso(date) {
+    return date.toISOString().slice(0, 10);
+}
+
+export function addDaysIso(iso, days) {
+    const date = parseIso(iso);
+    date.setUTCDate(date.getUTCDate() + days);
+    return toIso(date);
+}
+
+function monthRange(year, monthIndex) {
+    return {
+        dateFrom: toIso(new Date(Date.UTC(year, monthIndex, 1))),
+        dateTo: toIso(new Date(Date.UTC(year, monthIndex + 1, 0))),
+    };
+}
+
+export function formatPeriodBadge(dateFrom, dateTo) {
+    const from = parseIso(dateFrom);
+    const to = parseIso(dateTo);
+    const label = (date) => `${date.getUTCDate()} ${MONTH_SHORT[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+    if (dateFrom === dateTo) {
+        return `${label(from)} WIB`;
+    }
+    if (from.getUTCMonth() === to.getUTCMonth() && from.getUTCFullYear() === to.getUTCFullYear()) {
+        return `${from.getUTCDate()}-${label(to)} WIB`;
+    }
+    return `${label(from)} - ${label(to)} WIB`;
+}
+
+/**
+ * Period of a Worksheet filter preset, relative to today (WIB). Month presets send `month`, the others a date range.
+ * `custom` uses the range the user picked on the calendar.
+ */
+export function resolvePeriod(presetId, today = getTodayWibDate(), custom = null) {
+    const [year, month] = today.split('-').map(Number);
+    let range;
+    let monthParam = null;
+    let label;
+    if (presetId === 'today') {
+        label = 'Hari ini';
+        range = { dateFrom: today, dateTo: today };
+    } else if (presetId === '7d') {
+        label = '7 hari terakhir';
+        range = { dateFrom: addDaysIso(today, -6), dateTo: today };
+    } else if (presetId === 'last_month') {
+        label = 'Bulan lalu';
+        range = monthRange(year, month - 2);
+        monthParam = range.dateFrom.slice(0, 7);
+    } else if (presetId === 'custom' && custom?.dateFrom && custom?.dateTo) {
+        label = 'Pilih tanggal';
+        range = { dateFrom: custom.dateFrom, dateTo: custom.dateTo };
+    } else {
+        label = 'Bulan ini';
+        range = monthRange(year, month - 1);
+        monthParam = range.dateFrom.slice(0, 7);
+    }
+    return {
+        id: presetId,
+        label,
+        ...range,
+        month: monthParam,
+        badge: formatPeriodBadge(range.dateFrom, range.dateTo),
+        range: `${range.dateFrom} s/d ${range.dateTo}`,
     };
 }

@@ -212,6 +212,10 @@ test('describeCreateKontenError maps 422 validation/archived, 404, 401/419, and 
     assert.equal(describeCreateKontenError(new TypeError('Failed to fetch')).kind, 'network');
 });
 
+const { INITIAL_CONTENTS } = await import('../../resources/js/pages/create-konten/fixtures.js');
+// createKonten() loads from the backend; these tests start from the fixture rows instead.
+const seededContents = () => ({ contents: INITIAL_CONTENTS.map((item) => ({ ...structuredClone(item), is_fixture: true })) });
+
 async function loadCreateKontenModule(fetchImpl) {
     const root = new URL('../../resources/js/pages/create-konten/', import.meta.url);
     const context = vm.createContext({
@@ -310,7 +314,7 @@ test('stale GET /workflow from openDetail is ignored after PATCH /deadline succe
         return { ok: true, status: 200, json: async () => ({ data: null }) };
     });
 
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     vmState.contents[0].is_fixture = false;
     vmState.contents[0].upload_date = '2026-12-10';
 
@@ -398,7 +402,7 @@ test('stale GET /workflow from syncEditDeadlineFromBackend is ignored after subm
         return { ok: true, status: 200, json: async () => ({ data: null }) };
     });
 
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     vmState.contents[0].is_fixture = false;
     vmState.contents[0].upload_date = '2026-12-10';
 
@@ -529,7 +533,7 @@ test('fixture contents from INITIAL_CONTENTS cannot mutate backend deadline via 
         return { ok: true, status: 200, json: async () => ({ data: null }) };
     });
 
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     assert.equal(vmState.contents[0].id, 1);
     assert.equal(vmState.contents[0].is_fixture, true);
 
@@ -558,14 +562,18 @@ test('create flow resets prior History error and invalidates pending History req
     const pendingHistoryGet = createDeferred();
 
     const { createKonten } = await loadCreateKontenModule(async (url) => {
-        if (url.endsWith('/workflow')) {
+        if (url === '/api/creative-desk/contents/1') {
             return pendingHistoryGet.promise;
+        }
+        if (url === '/api/creative-desk/contents') {
+            return { ok: true, status: 201, json: async () => ({ data: { id: 90, type: 'Video', type_no: 1, app: 'app:1', title: 'Baru', priority: 'priority:1', production_status: 'creative:1', pic_account_id: 7, pic_division_id: 1, sheet: {}, assignment_history: [], production_status_history: [] } }) };
         }
         return { ok: true, status: 200, json: async () => ({ data: null }) };
     });
 
-    const vmState = createKonten();
+    const vmState = createKonten(seededContents());
     vmState.contents[0].is_fixture = false;
+    vmState.options.editors = [{ id: 7, fullname: 'Sari', active: true, division_id: 1, division_name: 'Creative' }];
 
     // Case A: Prior content had an error in History, then user creates a new content
     vmState.selectedId = 1;
@@ -575,6 +583,7 @@ test('create flow resets prior History error and invalidates pending History req
     vmState.openCreate();
     vmState.form.app = 'app:1';
     vmState.form.title = 'Konten Baru Setelah Error';
+    vmState.form.editor_account_id = 7;
     await vmState.submitForm();
     await new Promise((r) => setTimeout(r, 250));
 
@@ -589,6 +598,7 @@ test('create flow resets prior History error and invalidates pending History req
     vmState.openCreate();
     vmState.form.app = 'app:1';
     vmState.form.title = 'Konten Baru Saat Request Lama Tertunda';
+    vmState.form.editor_account_id = 7;
     await vmState.submitForm();
     await new Promise((r) => setTimeout(r, 250));
 

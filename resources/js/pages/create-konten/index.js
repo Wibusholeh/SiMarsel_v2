@@ -1,8 +1,13 @@
 import { showToast } from '../../components/toast';
 import {
+    createWorksheetContent,
     describeCreateKontenError,
-    fetchContentWorkflow,
     fetchEditorCandidates,
+    fetchWorksheetContent,
+    fetchWorksheetContents,
+    fetchWorksheetFilterOptions,
+    mapWorksheetContent,
+    mapWorksheetFilterOptions,
     mergeWorkflowState,
     normalizeEditorAccount,
     updateContentProductionStatus,
@@ -11,41 +16,50 @@ import {
     updateContentResultLink,
     updateContentTalent,
     updateContentTalentStatus,
+    updateWorksheetContent,
 } from './api';
-import { INITIAL_CONTENTS, INITIAL_OPTIONS } from './fixtures';
+import { INITIAL_OPTIONS } from './fixtures';
 import {
     POSTED_STATUS_ID,
     applyContentEdit,
     applyProductionStatus,
     applyTalentUpdate,
     buildContentPayload,
+    buildCreatePayload,
+    buildUpdatePayload,
     computeCompletion,
     contentToForm,
     createEmptyForm,
     defaultFilters,
-    filterContents,
     formatReadableDate,
     getTodayWibDate,
     hasActiveFilters,
     isInitialDeadlineEvent,
+    resolvePeriod,
     validateContentForm,
     validateDeadlineChange,
     validateResultLink,
 } from './state';
 
-export function createKonten() {
+// `initial.contents` seeds the list without calling the API (used by tests); the page itself loads from the backend.
+export function createKonten(initial = {}) {
+    const seeded = Array.isArray(initial.contents);
+    const periodNow = resolvePeriod('this_month');
+
     return {
-        options: INITIAL_OPTIONS,
-        contents: INITIAL_CONTENTS.map((item) => ({
-            ...structuredClone(item),
-            is_fixture: true,
-        })),
+        options: structuredClone(INITIAL_OPTIONS),
+        archivedLabels: { apps: {}, productionStatuses: {} },
+        contents: seeded ? initial.contents : [],
         filters: defaultFilters(),
         view: 'worksheet',
-        uiState: 'success',
+        uiState: seeded ? 'success' : 'loading',
+        listError: '',
+        contentsRequestToken: 0,
+        totalContents: seeded ? initial.contents.length : 0,
+        lastPage: 1,
         darkMode: false,
         page: 1,
-        perPage: 6,
+        perPage: 10,
         selectedId: null,
         form: createEmptyForm('Video'),
         formErrors: {},
@@ -77,21 +91,24 @@ export function createKonten() {
         workflowVersions: {},
         recentRowId: null,
         removingRowId: null,
-        calendarYear: 2026,
-        calendarMonth: 10,
+        calendarYear: Number(periodNow.dateFrom.slice(0, 4)),
+        calendarMonth: Number(periodNow.dateFrom.slice(5, 7)) - 1,
         periodPreset: 'this_month',
+        periodCustom: null,
+        periodPick: null,
+        periodCalendar: { year: Number(periodNow.dateFrom.slice(0, 4)), month: Number(periodNow.dateFrom.slice(5, 7)) - 1 },
         periodPresets: [
-            { id: 'today', label: 'Hari ini', badge: '30 Nov 2026 WIB', range: '2026-11-30 s/d 2026-11-30', start: 30, end: 30 },
-            { id: '7d', label: '7 hari terakhir', badge: '24-30 Nov 2026 WIB', range: '2026-11-24 s/d 2026-11-30', start: 24, end: 30 },
-            { id: 'this_month', label: 'Bulan ini', badge: '1-30 Nov 2026 WIB', range: '2026-11-01 s/d 2026-11-30', start: 1, end: 30 },
-            { id: 'last_month', label: 'Bulan lalu', badge: '1-31 Okt 2026 WIB', range: '2026-10-01 s/d 2026-10-31', start: 1, end: 30 },
-            { id: 'custom', label: 'Pilih tanggal', badge: '1-30 Nov 2026 WIB', range: '2026-11-01 s/d 2026-11-30', start: 1, end: 30 },
+            { id: 'today', label: 'Hari ini' },
+            { id: '7d', label: '7 hari terakhir' },
+            { id: 'this_month', label: 'Bulan ini' },
+            { id: 'last_month', label: 'Bulan lalu' },
+            { id: 'custom', label: 'Pilih tanggal' },
         ],
         deadlineOptions: [
             { id: 'all', label: 'Semua' },
             { id: 'overdue', label: 'Terlambat' },
             { id: 'today', label: 'Hari ini' },
-            { id: 'upcoming', label: 'Mendekat' },
+            { id: 'upcoming', label: 'Mendekat (3 hari)' },
             { id: 'none', label: 'Belum ditetapkan' },
         ],
 
@@ -114,6 +131,10 @@ export function createKonten() {
                 true,
             );
             this.loadEditorCandidates();
+            if (!seeded) {
+                this.loadFilterOptions();
+                this.loadContents();
+            }
         },
 
         get activeTableStatusContent() {
@@ -166,21 +187,85 @@ export function createKonten() {
             this.closeTableStatusMenu();
         },
 
+        // Searching reloads the first page from the backend; the input waits for the user to stop typing.
+        searchContents() {
+            this.page = 1;
+            this.loadContents();
+        },
+
         selectFilter(key, value) {
             this.filters[key] = value;
             this.page = 1;
             this.openMenu = null;
+            this.loadContents();
         },
 
         selectPeriodPreset(id) {
+            if (id === 'custom' && !this.periodCustom) {
+                const current = this.activePeriod;
+                this.periodCustom = { dateFrom: current.dateFrom, dateTo: current.dateTo };
+            }
             this.periodPreset = id;
-            this.filters.period = id === 'last_month' ? '2026-10' : '2026-11';
+            this.periodPick = null;
+            this.syncPeriodCalendar();
             this.page = 1;
-            this.openMenu = null;
+            if (id !== 'custom') {
+                this.openMenu = null;
+            }
+            this.loadContents();
         },
 
         get activePeriod() {
-            return this.periodPresets.find((p) => p.id === this.periodPreset) ?? this.periodPresets[2];
+            return resolvePeriod(this.periodPreset, getTodayWibDate(), this.periodCustom);
+        },
+
+        syncPeriodCalendar() {
+            const { dateFrom } = this.activePeriod;
+            this.periodCalendar = { year: Number(dateFrom.slice(0, 4)), month: Number(dateFrom.slice(5, 7)) - 1 };
+        },
+
+        shiftPeriodCalendar(delta) {
+            const date = new Date(Date.UTC(this.periodCalendar.year, this.periodCalendar.month + delta, 1));
+            this.periodCalendar = { year: date.getUTCFullYear(), month: date.getUTCMonth() };
+        },
+
+        get periodCalendarLabel() {
+            const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            return `${months[this.periodCalendar.month]} ${this.periodCalendar.year}`;
+        },
+
+        get periodCalendarBlanks() {
+            const firstDay = new Date(Date.UTC(this.periodCalendar.year, this.periodCalendar.month, 1)).getUTCDay();
+            return (firstDay + 6) % 7;
+        },
+
+        // Days of the calendar month with their position in the active range (or the pending first click of a custom range).
+        get periodCalendarDays() {
+            const { year, month } = this.periodCalendar;
+            const total = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+            const from = this.periodPick ?? this.activePeriod.dateFrom;
+            const to = this.periodPick ?? this.activePeriod.dateTo;
+            return Array.from({ length: total }, (_, index) => {
+                const day = index + 1;
+                const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const edge = iso === from || iso === to;
+                return { day, iso, edge, inRange: !edge && iso > from && iso < to };
+            });
+        },
+
+        // First click starts a custom range, the second one ends it (earlier dates swap) and reloads the list.
+        pickPeriodDay(iso) {
+            if (!this.periodPick) {
+                this.periodPick = iso;
+                return;
+            }
+            const [dateFrom, dateTo] = [this.periodPick, iso].sort();
+            this.periodCustom = { dateFrom, dateTo };
+            this.periodPreset = 'custom';
+            this.periodPick = null;
+            this.page = 1;
+            this.openMenu = null;
+            this.loadContents();
         },
 
         get activeFilterCount() {
@@ -228,20 +313,36 @@ export function createKonten() {
             window.dispatchEvent(new CustomEvent('creative-desk:theme-changed', { detail: { darkMode: this.darkMode } }));
         },
 
+        // Type, Apps, Status, PIC, Divisi, the period, the Deadline filter and the title search are applied by the backend.
         get filteredContents() {
-            return filterContents(this.contents, this.filters, this.options.editors);
+            // Every filter, including the title search and the Deadline filter, is applied by the backend.
+            return this.contents;
         },
 
         get totalPages() {
-            return Math.max(1, Math.ceil(this.filteredContents.length / this.perPage));
+            return this.lastPage;
         },
 
         get paginatedContents() {
-            const start = (this.page - 1) * this.perPage;
-            return this.filteredContents.slice(start, start + this.perPage);
+            return this.filteredContents;
+        },
+
+        // A period other than the default month is also a filter for the empty state.
+        get worksheetFiltered() {
+            return this.filtersActive || this.periodPreset !== 'this_month';
+        },
+
+        goToPage(next) {
+            const target = Math.min(Math.max(1, next), this.lastPage);
+            if (target === this.page) {
+                return;
+            }
+            this.page = target;
+            this.loadContents();
         },
 
         get summary() {
+            // Total comes from the backend; the breakdown counts the contents of the loaded page (no aggregate endpoint).
             const list = this.contents;
             const byType = { Video: 0, Carousel: 0, Singlepost: 0 };
             let inProgress = 0;
@@ -254,9 +355,9 @@ export function createKonten() {
                 if (byType[item.type] !== undefined) {
                     byType[item.type] += 1;
                 }
-                if (item.production_status === 'creative:7') {
+                if (item.production_status === POSTED_STATUS_ID) {
                     published += 1;
-                } else if (item.production_status === 'creative:5') {
+                } else if (this.productionStatusObj(item.production_status).semantic === 'danger') {
                     revision += 1;
                 } else {
                     inProgress += 1;
@@ -269,7 +370,7 @@ export function createKonten() {
                 }
             }
 
-            return { total: list.length, byType, inProgress, revision, published, overdue, noDeadline };
+            return { total: this.totalContents, partial: this.totalContents > list.length, byType, inProgress, revision, published, overdue, noDeadline };
         },
 
         get filtersActive() {
@@ -287,13 +388,17 @@ export function createKonten() {
         resetFilters() {
             this.filters = defaultFilters();
             this.periodPreset = 'this_month';
+            this.periodPick = null;
+            this.syncPeriodCalendar();
             this.openMenu = null;
             this.page = 1;
+            this.loadContents();
         },
 
         setTypeFilter(type) {
             this.filters.type = type;
             this.page = 1;
+            this.loadContents();
         },
 
         setUiState(nextState) {
@@ -304,10 +409,66 @@ export function createKonten() {
         },
 
         retryLoad() {
-            this.uiState = 'loading';
-            setTimeout(() => {
+            this.loadContents();
+        },
+
+        get worksheetQuery() {
+            const { month, dateFrom, dateTo } = this.activePeriod;
+            return {
+                filters: this.filters,
+                period: month ? { month, dateTo } : { dateFrom, dateTo },
+                page: this.page,
+                perPage: this.perPage,
+            };
+        },
+
+        // Reads one page of the list with the active filters. A newer request makes an older answer irrelevant.
+        async loadContents({ silent = false } = {}) {
+            const token = ++this.contentsRequestToken;
+            if (!silent) {
+                this.uiState = 'loading';
+            }
+            try {
+                const result = await fetchWorksheetContents(this.worksheetQuery);
+                if (token !== this.contentsRequestToken) {
+                    return;
+                }
+                if (this.page > result.meta.lastPage && result.meta.total > 0) {
+                    this.page = result.meta.lastPage;
+                    await this.loadContents({ silent });
+                    return;
+                }
+                this.contents = result.items;
+                this.totalContents = result.meta.total;
+                this.lastPage = result.meta.lastPage;
+                this.listError = '';
                 this.uiState = 'success';
-            }, 350);
+            } catch (error) {
+                if (token !== this.contentsRequestToken) {
+                    return;
+                }
+                this.listError = describeCreateKontenError(error, 'Daftar konten gagal dimuat.').message;
+                if (!silent) {
+                    this.uiState = 'error';
+                }
+            }
+        },
+
+        async loadFilterOptions() {
+            try {
+                const mapped = mapWorksheetFilterOptions(await fetchWorksheetFilterOptions());
+                if (mapped.apps.length > 0) {
+                    this.options.apps = mapped.apps;
+                }
+                if (mapped.productionStatuses.length > 0) {
+                    this.options.productionStatuses = mapped.productionStatuses;
+                }
+                this.options.divisions = mapped.divisions;
+                this.upsertEditorOptions(mapped.editors);
+                this.archivedLabels = mapped.labels;
+            } catch {
+                // The fixture options keep the filters usable; the list request reports its own failure.
+            }
         },
 
         openWorksheet(force = false) {
@@ -321,10 +482,13 @@ export function createKonten() {
             if (this.uiState === 'not-found') {
                 this.uiState = 'success';
             }
+            // Show what the backend holds now (a content may have been created or changed meanwhile).
+            this.loadContents({ silent: true });
         },
 
         openCreate(type = 'Video') {
             this.form = createEmptyForm(type);
+            this.form.app = this.options.apps[0]?.id ?? this.form.app;
             this.formErrors = {};
             this.formSubmitError = '';
             this.formDirty = false;
@@ -397,6 +561,22 @@ export function createKonten() {
             return merged;
         },
 
+        // Detail responses (GET/PATCH /contents/{id}) carry the Worksheet fields and the histories; workflow responses only the latter.
+        applyDetailResponse(contentId, detail) {
+            const idx = this.contents.findIndex((item) => item.id === contentId);
+            if (idx === -1 || !detail) {
+                return null;
+            }
+            const current = this.contents[idx];
+            // Workflow-only payloads (no Worksheet fields) just refresh histories and workflow state.
+            const base = detail.title === undefined
+                ? current
+                : { ...current, ...mapWorksheetContent(detail), id: current.id, events: current.events ?? [] };
+            const merged = this.mergeWorkflowInto(base, detail);
+            this.contents[idx] = merged;
+            return merged;
+        },
+
         mergeWorkflowInto(content, workflowData) {
             if (workflowData.pic) {
                 this.upsertEditorOptions([normalizeEditorAccount(workflowData.pic)]);
@@ -447,11 +627,11 @@ export function createKonten() {
             }
             const version = this.bumpWorkflowVersion(contentId);
             try {
-                const workflowData = await fetchContentWorkflow(contentId);
+                const workflowData = await fetchWorksheetContent(contentId);
                 if (!workflowData || !this.isLatestWorkflowVersion(contentId, version)) {
                     return;
                 }
-                this.applyWorkflowResponse(contentId, workflowData);
+                this.applyDetailResponse(contentId, workflowData);
                 if (this.view === 'form' && this.form.mode === 'edit' && this.form.id === contentId && !this.formDirty) {
                     this.form.upload_date = workflowData.upload_date ?? '';
                     this.form.original_upload_date = workflowData.upload_date ?? null;
@@ -497,16 +677,23 @@ export function createKonten() {
             this.historyError = '';
 
             try {
-                const workflowData = await fetchContentWorkflow(contentId);
+                const workflowData = await fetchWorksheetContent(contentId);
                 if (requestToken !== this.historyRequestToken || !this.isLatestWorkflowVersion(contentId, version)) {
                     return;
                 }
                 if (workflowData) {
-                    this.applyWorkflowResponse(contentId, workflowData);
+                    this.applyDetailResponse(contentId, workflowData);
                 }
                 this.historyState = 'success';
             } catch (error) {
                 if (requestToken !== this.historyRequestToken || !this.isLatestWorkflowVersion(contentId, version)) {
+                    return;
+                }
+                if (error?.status === 404) {
+                    // The content no longer exists: show the not-found state instead of stale data.
+                    this.selectedId = null;
+                    this.uiState = 'not-found';
+                    this.view = 'worksheet';
                     return;
                 }
                 const info = describeCreateKontenError(error, 'Gagal memuat riwayat deadline dari server.');
@@ -1134,6 +1321,7 @@ export function createKonten() {
                 const currentUploadDate = previous.upload_date ?? '';
                 const deadlineChanged = Boolean(nextUploadDate && nextUploadDate !== currentUploadDate);
                 let workflowData = null;
+                let contentUpdate = null;
 
                 if (this.isBackendContent(previous)) {
                     const nextPicId = this.form.editor_account_id ?? null;
@@ -1159,6 +1347,11 @@ export function createKonten() {
 
                     // Each request runs only if the previous one succeeded; a failure stops before later writes.
                     try {
+                        const contentPayload = buildUpdatePayload(this.form, previous);
+                        if (contentPayload) {
+                            contentUpdate = await updateWorksheetContent(previous.id, contentPayload);
+                            workflowData = contentUpdate;
+                        }
                         if (leavesPosted) {
                             workflowData = await statusRequest();
                         }
@@ -1181,14 +1374,17 @@ export function createKonten() {
                     } catch (error) {
                         const info = describeCreateKontenError(error, 'Gagal menyimpan perubahan kontrol produksi. Silakan coba lagi.');
                         this.saving = false;
-                        const fieldKeys = ['editor_account_id', 'talent_name', 'talent_status', 'link', 'production_status', 'published_date'];
+                        const fieldKeys = ['editor_account_id', 'talent_name', 'talent_status', 'link', 'production_status', 'published_date', 'title', 'app', 'priority', 'notes', 'sheet'];
                         this.formErrors = {
                             ...this.formErrors,
                             ...Object.fromEntries(fieldKeys.filter((key) => info.fields[key]).map((key) => [key, info.fields[key]])),
                         };
                         this.formSubmitError = info.message;
                         // Earlier requests may have succeeded; keep the content in sync with what the server saved.
-                        if (workflowData) {
+                        if (contentUpdate) {
+                            this.applyDetailResponse(previous.id, contentUpdate);
+                        }
+                        if (workflowData && workflowData !== contentUpdate) {
                             this.applyWorkflowResponse(previous.id, workflowData);
                         }
                         return;
@@ -1221,29 +1417,31 @@ export function createKonten() {
                     }
                 }
 
-                const formWithoutLocalDeadlineEvent = {
-                    ...this.form,
-                    upload_date: previous.upload_date ?? '',
-                    deadline_reason: '',
-                };
-                const editResult = applyContentEdit(
-                    previous,
-                    formWithoutLocalDeadlineEvent,
-                    this.options,
-                    this.editorCandidates,
-                    { name: 'Pengguna Contoh', active: true },
-                    'Baru saja',
-                );
-                if (!editResult.saved) {
-                    this.saving = false;
-                    this.formErrors = editResult.errors ?? {};
-                    this.formSubmitError = editResult.error || 'Konten sudah diarsipkan dan tidak dapat diubah.';
-                    return;
-                }
-
-                let nextContent = editResult.content;
-                if (!this.isBackendContent(previous) && nextContent.production_status === POSTED_STATUS_ID) {
-                    nextContent = { ...nextContent, published_date: this.form.published_date };
+                let nextContent;
+                if (this.isBackendContent(previous)) {
+                    // The saved values come from the server response, never from the form.
+                    nextContent = contentUpdate
+                        ? { ...previous, ...mapWorksheetContent(contentUpdate), events: previous.events }
+                        : previous;
+                } else {
+                    const editResult = applyContentEdit(
+                        previous,
+                        { ...this.form, upload_date: previous.upload_date ?? '', deadline_reason: '' },
+                        this.options,
+                        this.editorCandidates,
+                        { name: 'Pengguna Contoh', active: true },
+                        'Baru saja',
+                    );
+                    if (!editResult.saved) {
+                        this.saving = false;
+                        this.formErrors = editResult.errors ?? {};
+                        this.formSubmitError = editResult.error || 'Konten sudah diarsipkan dan tidak dapat diubah.';
+                        return;
+                    }
+                    nextContent = editResult.content;
+                    if (nextContent.production_status === POSTED_STATUS_ID) {
+                        nextContent = { ...nextContent, published_date: this.form.published_date };
+                    }
                 }
                 if (workflowData) {
                     this.bumpWorkflowVersion(nextContent.id);
@@ -1265,56 +1463,80 @@ export function createKonten() {
                 return;
             }
 
-            this.historyRequestToken += 1;
-            if (this.selectedId !== null) {
-                this.bumpWorkflowVersion(this.selectedId);
+            await this.submitCreate();
+        },
+
+        // Create goes through POST /contents; Talent has its own endpoints and is sent afterwards, only when chosen.
+        async submitCreate() {
+            const picId = this.form.editor_account_id;
+            const divisionId = this.editorObj(picId)?.division_id ?? null;
+            if (divisionId === null) {
+                this.saving = false;
+                this.formErrors = { ...this.formErrors, editor_account_id: 'PIC yang dipilih belum punya divisi. Pilih PIC lain.' };
+                this.formSubmitError = this.formErrors.editor_account_id;
+                return;
+            }
+            let created;
+            try {
+                created = await createWorksheetContent(buildCreatePayload(this.form, divisionId));
+            } catch (error) {
+                const info = describeCreateKontenError(error, 'Konten gagal disimpan. Silakan coba lagi.');
+                this.saving = false;
+                this.formErrors = { ...this.formErrors, ...info.fields };
+                this.formSubmitError = info.message;
+                return;
             }
 
-            setTimeout(() => {
-                const nextId = Math.max(0, ...this.contents.map((item) => item.id)) + 1;
-                const prefix = payload.type === 'Video' ? 'V' : payload.type === 'Carousel' ? 'C' : 'S';
-                const created = {
-                    id: nextId,
-                    is_fixture: true,
-                    code: `#${prefix}-${String(nextId + 14).padStart(3, '0')}`,
-                    type_no: nextId + 14,
-                    created_date: '2026-11-30',
-                    deadline_state: payload.upload_date ? 'upcoming' : 'none',
-                    deadline_note: payload.upload_date ? 'Terjadwal' : 'Belum ditetapkan',
-                    production_status: 'creative:1',
-                    editor_account_id: null,
-                    link: null,
-                    link_at: null,
-                    published_url: null,
-                    published_date: null,
-                    published_by_name: null,
-                    archived: false,
-                    events: [],
-                    ...payload,
-                };
-                this.contents.unshift(created);
-                this.selectedId = created.id;
-                this.historyRequestToken += 1;
-                this.bumpWorkflowVersion(created.id);
-                this.historyState = 'success';
-                this.historyError = '';
-                showToast({ title: 'Konten tersimpan', text: 'Konten baru ditambahkan ke daftar Worksheet.' });
+            let latest = created;
+            let talentError = '';
+            const talentSteps = [];
+            if (this.form.talent_name) {
+                talentSteps.push(() => updateContentTalent(created.id, this.form.talent_name));
+            }
+            if (this.form.talent_status && this.form.talent_status !== created.talent_status) {
+                talentSteps.push(() => updateContentTalentStatus(created.id, this.form.talent_status));
+            }
+            for (const step of talentSteps) {
+                try {
+                    latest = await step();
+                } catch (error) {
+                    talentError = describeCreateKontenError(error, 'Talent belum tersimpan.').message;
+                    break;
+                }
+            }
 
-                this.saving = false;
-                this.formDirty = false;
-                this.view = 'detail';
-            }, 200);
+            const mapped = mapWorksheetContent(created);
+            let content = this.mergeWorkflowInto(mapped, created);
+            if (latest !== created && latest) {
+                content = this.mergeWorkflowInto(content, latest);
+            }
+            this.contents.unshift(content);
+            this.totalContents += 1;
+            this.selectedId = content.id;
+            this.historyRequestToken += 1;
+            this.bumpWorkflowVersion(content.id);
+            this.historyState = 'success';
+            this.historyError = '';
+            this.saving = false;
+            this.formDirty = false;
+            this.view = 'detail';
+            if (talentError) {
+                showToast({ type: 'info', title: 'Konten tersimpan, Talent belum', text: talentError });
+            } else {
+                showToast({ title: 'Konten tersimpan', text: 'Konten baru ditambahkan ke daftar Worksheet.' });
+            }
         },
 
         optionLabel(group, id, fallback = '-') {
             if (!id) {
                 return fallback;
             }
-            return this.options[group]?.find((opt) => opt.id === id)?.label ?? fallback;
+            return this.options[group]?.find((opt) => opt.id === id)?.label ?? this.archivedLabels[group]?.[id] ?? fallback;
         },
 
         productionStatusObj(id) {
-            return this.options.productionStatuses.find((opt) => opt.id === id) ?? { label: '-', stage: 1, semantic: 'neutral' };
+            return this.options.productionStatuses.find((opt) => opt.id === id)
+                ?? { label: this.archivedLabels.productionStatuses[id] ?? '-', stage: 1, semantic: 'neutral' };
         },
 
         editorObj(id) {

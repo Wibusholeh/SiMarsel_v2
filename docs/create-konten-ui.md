@@ -1,4 +1,4 @@
-# Dokumentasi UI Modul Create Konten (SAV-37, SAV-40, SAV-44 & SAV-50)
+# Dokumentasi UI Modul Create Konten (SAV-37, SAV-38, SAV-40, SAV-44 & SAV-50)
 
 Dokumen ini merangkum arsitektur komponen, aturan pemisahan field form, kontrol produksi & penugasan, dialog/input alasan perubahan deadline & panel History beserta integrasi API-nya, interaksi UI, serta skenario pengujian untuk halaman **Create Konten** di SiMarsel V2 (subtask `SAV-37` pada parent `SAV-11`, subtask `SAV-40` pada parent `SAV-12`, serta subtask `SAV-44` dan `SAV-50` pada parent `SAV-13`).
 
@@ -48,7 +48,7 @@ Dokumen ini merangkum arsitektur komponen, aturan pemisahan field form, kontrol 
       - **Edit Konten:** pemilih tanggal (kalender mini seperti Deadline, tanggal setelah hari ini dinonaktifkan) tampil selama status `Posted`, baik saat baru masuk `Posted` (default hari ini) maupun pada konten yang sudah `Posted`. Mengubah tanggal pada konten yang sudah `Posted` mengirim `PATCH /production-status` dengan status yang sama dan tanggal baru (backend hanya mencatat event `published_date`). Kembali ke `Posted` dari status lain memulihkan tanggal tersimpan, bukan menimpanya dengan hari ini.
     - Urutan simpan Edit Konten: jika status keluar dari `Posted`, status disimpan lebih dulu (PIC terkunci selama `Posted`); selain itu PIC/Talent/Status Talent/Link disimpan lebih dulu dan status (atau koreksi tanggal tayang) paling akhir. Kegagalan menghentikan request berikutnya dan state disinkronkan dengan perubahan yang sudah tersimpan.
     - Error: `422` ditampilkan per field (`pic_account_id`/`pic_division_id`, `talent_name`, `talent_status`, `link`, `production_status`, `published_date`, konten arsip), `403` menampilkan pesan aturan divisi dari `ContentPolicy` apa adanya, serta `401`/`419`/`404`/jaringan dengan pesan umum. Perubahan dari Worksheet yang gagal memunculkan toast.
-    - Data contoh (`is_fixture`) tidak dikirim ke backend: PIC, Talent, dan Link Hasil ditolak dengan pesan *Data contoh*, sedangkan Status Produksi dan Status Talent tetap diubah lokal sampai API daftar Worksheet (`SAV-38`/`SAV-51`) tersedia.
+    - Data contoh (`is_fixture`) tidak dikirim ke backend: PIC, Talent, dan Link Hasil ditolak dengan pesan *Data contoh*, sedangkan Status Produksi dan Status Talent hanya berlaku untuk data contoh pada test; daftar di aplikasi berasal dari backend.
     - Pengujian: `tests/Frontend/create-konten-workflow-api.test.mjs`.
   - **UI States Workflow:** Menyediakan state `saving` (indikator memuat), `empty` (tidak ada kandidat Editor), `error` (banner gagal + `Coba lagi`), dan `success` (toast notifikasi). Konten berstatus `archived` tetap read-only. Panel `Riwayat Konten` existing dipertahankan tanpa membuat panel riwayat assignment baru.
 - **Deadline & Panel Riwayat Konten (`SAV-44`):**
@@ -63,6 +63,19 @@ Dokumen ini merangkum arsitektur komponen, aturan pemisahan field form, kontrol 
 - **Batasan Scope (`SAV-37`, `SAV-40`, `SAV-44` & `SAV-50`):**
   - Integrasi API CRUD/filter daftar Worksheet merupakan scope `SAV-38` (`SAV-51`); integrasi API Editor/Link Hasil/Status Produksi merupakan scope `SAV-41` (`SAV-55`); deep-link Dashboard merupakan scope `SAV-46`.
 
+## 3b. Integrasi API Worksheet (SAV-38)
+
+Daftar, detail, Create, dan Update Worksheet membaca/menulis ke backend (`/api/creative-desk/contents`, kontrak di [docs/api/create-konten-worksheet.md](api/create-konten-worksheet.md)). Fixture hanya dipakai test (`createKonten({ contents })`).
+
+- **Daftar:** `GET /contents?month|date_from&date_to&apps[]&types[]&statuses[]&pic_ids[]&division_ids[]&page&per_page=10`. Filter Apps, Tipe, Status Produksi, PIC, Divisi, dan Periode dikirim ke backend; ganti filter kembali ke halaman 1. Respons lama yang terlambat diabaikan (token request).
+- **Periode:** preset (Hari ini, 7 hari terakhir, Bulan ini, Bulan lalu) dihitung dari tanggal WIB hari ini; kalender mendukung rentang custom (klik dua tanggal). Periode backend memakai `created_date`.
+- **Opsi filter:** `GET /dashboard/filters` (Apps, Status Produksi, Divisi, PIC). Opsi terarsip hanya dipakai untuk label konten lama.
+- **Detail & Riwayat:** `GET /contents/{id}`; `404` menampilkan state *tidak ditemukan*.
+- **Create:** `POST /contents` (PIC Produksi wajib, divisi diambil dari PIC). Talent dan Status Talent yang dipilih dikirim setelahnya lewat `PATCH /talent` dan `/talent-status`; bila gagal, konten tetap tersimpan dan user diberi tahu.
+- **Update:** `PATCH /contents/{id}` hanya berisi field Worksheet yang berubah (judul, Apps, prioritas, catatan, sheet); PIC, Talent, Link, Deadline, dan Status tetap lewat endpoint khususnya. Nilai tersimpan diambil dari respons server.
+- **State:** loading, kosong, kosong karena filter, error (Muat Ulang), `422` per field di form, `401/403/5xx/jaringan` lewat `describeCreateKontenError`.
+- **Filter dari backend & keterbatasan:** semua filter Worksheet dikirim ke `GET /contents`, sehingga total, halaman, dan daftar berasal dari backend. Pencarian judul dikirim sebagai `search` (diproses setelah pengguna berhenti mengetik, kembali ke halaman 1). Filter Deadline *Terlambat*, *Hari ini*, *Mendekat (3 hari)*, dan *Belum ditetapkan* dikirim sebagai `deadline=overdue|due_today|upcoming|none`, memakai hitungan backend yang sama dengan panel Deadline Dashboard (konten belum `Posted`). `overdue` hanya mengirim `date_to` periode (terbuka ke belakang). Saat filter Deadline selain *Belum ditetapkan* aktif, periode menyaring `upload_date`, bukan `created_date`; *Belum ditetapkan* tidak punya `upload_date` sehingga periodenya tetap `created_date`. Keterbatasan yang tersisa: rincian ringkasan selain total dihitung dari halaman ini, dan filter *Tanpa Divisi* dihapus karena API tidak mendukungnya.
+
 ## 4. Skenario Pengujian UI
 
 1. **Akses, Navigasi & Kontrol UI (`tests/Feature/Web/CreateKontenPageTest.php`):**
@@ -75,3 +88,4 @@ Dokumen ini merangkum arsitektur komponen, aturan pemisahan field form, kontrol 
    - Validasi URL `Link Hasil` menerima kosong (`null`) dan `http://`/`https://`, menolak format tidak valid; update Link Hasil tidak mengubah field konten lain.
    - Penugasan Editor hanya menerima kandidat yang ada di daftar backend (atau `null`), dan update `Status Produksi` hanya menerima status existing.
    - Update Talent dan Status Talent berlaku untuk semua tipe dan bisa dikosongkan.
+- **SAV-38 (API):** buka Create Konten pada DB terisi: daftar, pagination, filter (Apps/tipe/status/PIC/divisi/periode), detail, Create (PIC wajib), Edit judul, state error (matikan API lalu Muat Ulang) dan kosong. Otomatis: `npm run test:frontend` (`create-konten-worksheet-api.test.mjs`).
