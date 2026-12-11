@@ -22,14 +22,20 @@ class WorksheetContentController extends Controller
         $filter = $request->filter();
         $deadline = $request->deadline();
         $queueGroup = $request->queueGroup();
-        $paginator = $this->worksheetService->list($filter, $request->perPage(), $deadline, $queueGroup, $request->deadlinePeriod());
+        $picMetric = $request->picMetric();
+        $paginator = $this->worksheetService->list($filter, $request->perPage(), $deadline, $queueGroup, $request->deadlinePeriod(), $picMetric);
 
         return WorksheetContentResource::collection($paginator)->additional([
             'meta' => [
                 'filter' => $filter->toArray(),
-                'date_basis' => $deadline !== null || $queueGroup !== null ? 'upload_date' : 'created_date',
+                'date_basis' => match (true) {
+                    $picMetric === 'assigned' => 'assignment_event_at',
+                    $deadline !== null, $queueGroup !== null, $picMetric === 'completed' => 'upload_date',
+                    default => 'created_date',
+                },
                 'deadline' => $deadline,
                 'queue_group' => $queueGroup,
+                'pic_metric' => $picMetric,
             ],
         ]);
     }

@@ -869,6 +869,73 @@ class WorksheetContentTest extends TestCase
             ->assertJsonValidationErrors(['type_no']);
     }
 
+    public function test_index_pic_metric_drilldown_matches_the_contribution_endpoint_rows(): void
+    {
+        $this->actingAs($this->user);
+        $creative = $this->creativeDivision->id;
+        $marketing = $this->marketingDivision->id;
+        $pic = $this->picCreative->id;
+
+        $make = function (array $attrs, array $events = []) {
+            $content = Content::factory()->create([
+                'app' => 'app:1',
+                'type' => 'Video',
+                'created_date' => '2026-12-01',
+                'production_status' => 'creative:1',
+                'archived' => false,
+                ...$attrs,
+            ]);
+            foreach ($events as [$to, $at]) {
+                ContentEvent::factory()->create([
+                    'content_id' => $content->id, 'user_id' => $this->user->id,
+                    'field' => 'pic_account_id', 'from_value' => null, 'to_value' => (string) $to, 'at' => $at,
+                ]);
+            }
+
+            return $content;
+        };
+
+        $a = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative], [[$pic, '2026-12-03 09:00:00']]);
+        // Reassigned away: still counts for the first PIC, and is not filtered by the current PIC.
+        $b = $make(['pic_account_id' => $this->picMarketing->id, 'pic_division_id' => $creative], [[$pic, '2026-12-04 09:00:00'], [$this->picMarketing->id, '2026-12-06 09:00:00']]);
+        $archived = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative, 'archived' => true], [[$pic, '2026-12-05 09:00:00']]);
+        // Same PIC on another content division is a separate row.
+        $other = $make(['pic_account_id' => $pic, 'pic_division_id' => $marketing], [[$pic, '2026-12-02 09:00:00']]);
+        $outside = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative], [[$pic, '2026-11-20 09:00:00']]);
+        $posted = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative, 'production_status' => 'creative:7', 'upload_date' => '2026-12-10']);
+        $postedArchived = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative, 'production_status' => 'creative:7', 'upload_date' => '2026-12-11', 'archived' => true]);
+        $notPosted = $make(['pic_account_id' => $pic, 'pic_division_id' => $creative, 'upload_date' => '2026-12-12']);
+
+        $contribution = $this->getJson('/api/creative-desk/dashboard/pic-contributions?month=2026-12')->assertOk()->json('data.items');
+        $row = collect($contribution)->first(fn ($i) => $i['account_id'] === $pic && $i['division']['id'] === $creative);
+
+        $ids = fn (string $query) => collect($this->getJson(self::ENDPOINT.'?month=2026-12&'.$query)->assertOk()->json('data'))->pluck('id')->sort()->values()->all();
+
+        $assigned = $ids("pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=assigned");
+        $this->assertSame($row['assigned_count'], count($assigned));
+        $this->assertSame([$a->id, $b->id, $archived->id], $assigned);
+
+        $completed = $ids("pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=completed");
+        $this->assertSame($row['completed_count'], count($completed));
+        $this->assertSame([$posted->id, $postedArchived->id], $completed);
+
+        // The second division is its own row; statuses[] is ignored like the contribution endpoint.
+        $this->assertSame([$other->id], $ids("pic_ids[]={$pic}&division_ids[]={$marketing}&pic_metric=assigned&statuses[]=creative:6"));
+
+        // Plain Worksheet listing stays active-only.
+        $this->assertNotContains($archived->id, $ids("pic_ids[]={$pic}"));
+
+        $this->getJson(self::ENDPOINT.'?month=2026-12&pic_metric=assigned&deadline=overdue')
+            ->assertUnprocessable()->assertJsonValidationErrors(['pic_metric']);
+        $this->getJson(self::ENDPOINT.'?month=2026-12&pic_metric=nope')
+            ->assertUnprocessable()->assertJsonValidationErrors(['pic_metric']);
+        $this->getJson(self::ENDPOINT.'?month=2026-12&pic_metric=assigned')
+            ->assertOk()->assertJsonPath('meta.pic_metric', 'assigned')->assertJsonPath('meta.date_basis', 'assignment_event_at');
+
+        $this->assertNotContains($outside->id, $assigned);
+        $this->assertNotContains($notPosted->id, $completed);
+    }
+
     public function test_index_accepts_dashboard_deadline_and_queue_group_links_that_match_dashboard_counts(): void
     {
         // Today is 2026-12-07 (frozen in setUp).

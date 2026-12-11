@@ -60,10 +60,18 @@ class WorksheetContentService
         ?string $deadline = null,
         ?string $queueGroup = null,
         array $deadlinePeriod = [null, null],
+        ?string $picMetric = null,
     ): LengthAwarePaginator {
-        $query = Content::query()
-            ->forWorksheet()
-            ->with(['pic.division', 'picDivision']);
+        $query = Content::query()->withWorksheetRelations()->with(['pic.division', 'picDivision']);
+
+        if ($picMetric !== null) {
+            return $this->applyPicMetric($query, $filter, $picMetric)
+                ->orderByDesc('contents.created_date')
+                ->orderByDesc('contents.id')
+                ->paginate($perPage);
+        }
+
+        $query->active();
 
         if ($deadline !== null) {
             $this->applyDeadlineLink($query, $deadline, $deadlinePeriod);
@@ -196,6 +204,22 @@ class WorksheetContentService
         }
 
         return $this->show($content->fresh());
+    }
+
+    /**
+     * Kontribusi PIC Produksi drilldown (SAV-29): the same repository queries as the Dashboard endpoint, archived contents included,
+     * and statuses[] ignored like that endpoint does.
+     */
+    private function applyPicMetric(Builder $query, CreativeDeskDashboardFilter $filter, string $picMetric): Builder
+    {
+        if ($picMetric === 'assigned') {
+            return $query->whereIn('contents.id', $this->dashboardRepository->picAssignmentEventsQuery($filter)->select('events.content_id'));
+        }
+
+        return $query->whereIn('contents.id', $this->dashboardRepository
+            ->contentsForKpiQuery($filter, dateColumn: 'upload_date', staffColumn: 'pic_account_id')
+            ->whereIn('contents.production_status', $this->dashboardRepository->postedStatusOptionIds())
+            ->select('contents.id'));
     }
 
     /**
