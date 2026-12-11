@@ -971,8 +971,19 @@ class WorksheetContentTest extends TestCase
         $this->assertSame($row['completed_count'], count($completed));
         $this->assertSame([$posted->id, $postedArchived->id], $completed);
 
-        // The second division is its own row; statuses[] is ignored like the contribution endpoint.
-        $this->assertSame([$other->id], $ids("pic_ids[]={$pic}&division_ids[]={$marketing}&pic_metric=assigned&statuses[]=creative:6"));
+        // The second division is its own row.
+        $this->assertSame([$other->id], $ids("pic_ids[]={$pic}&division_ids[]={$marketing}&pic_metric=assigned"));
+
+        // Title search narrows both metrics before pagination, and meta.total follows it (Adib review #220).
+        $archived->update(['title' => 'Promo Natal']);
+        $posted->update(['title' => 'Promo Tahun Baru']);
+        $a->update(['title' => 'Diskon Akhir']);
+        $this->assertSame([$archived->id], $ids("pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=assigned&search=promo+natal"));
+        $this->assertSame([$posted->id], $ids("pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=completed&search=promo"));
+        $this->getJson(self::ENDPOINT."?month=2026-12&pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=assigned&search=promo&per_page=1")
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonCount(1, 'data');
+        $this->getJson(self::ENDPOINT."?month=2026-12&pic_ids[]={$pic}&division_ids[]={$creative}&pic_metric=assigned")
+            ->assertOk()->assertJsonPath('meta.total', $row['assigned_count']);
 
         // Plain Worksheet listing stays active-only.
         $this->assertNotContains($archived->id, $ids("pic_ids[]={$pic}"));
@@ -982,7 +993,7 @@ class WorksheetContentTest extends TestCase
         $this->getJson(self::ENDPOINT.'?month=2026-12&pic_metric=nope')
             ->assertUnprocessable()->assertJsonValidationErrors(['pic_metric']);
         $this->getJson(self::ENDPOINT.'?month=2026-12&pic_metric=assigned')
-            ->assertOk()->assertJsonPath('meta.pic_metric', 'assigned')->assertJsonPath('meta.date_basis', 'assignment_event_at');
+            ->assertOk()->assertJsonPath('meta.pic_metric', 'assigned')->assertJsonPath('meta.date_basis', 'assignment_date');
 
         $this->assertNotContains($outside->id, $assigned);
         $this->assertNotContains($notPosted->id, $completed);

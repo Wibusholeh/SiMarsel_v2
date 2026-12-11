@@ -53,6 +53,7 @@ class WorksheetContentService
      * Paginated list of active (non-archived) Worksheet contents using the shared SAV-16 filter contract.
      * Period defaults to contents.created_date. A Dashboard deadline link filters contents.upload_date of non-Posted
      * contents and a queue_group link follows the Production Queue grouping, so Worksheet matches the indicator counts.
+     * A pic_metric link follows the PIC contribution definitions instead and includes archived contents.
      *
      * @param  array{0: ?string, 1: ?string}  $deadlinePeriod
      * @return LengthAwarePaginator<int, Content>
@@ -63,21 +64,16 @@ class WorksheetContentService
         ?string $deadline = null,
         ?string $queueGroup = null,
         array $deadlinePeriod = [null, null],
-        ?string $search = null,
         ?string $picMetric = null,
+        ?string $search = null,
     ): LengthAwarePaginator {
-        $query = Content::query()->withWorksheetRelations()->with(['pic.division', 'picDivision']);
+        $query = Content::query()
+            ->when($picMetric === null, fn (Builder $q) => $q->forWorksheet(), fn (Builder $q) => $q->withWorksheetRelations())
+            ->with(['pic.division', 'picDivision']);
 
         if ($picMetric !== null) {
-            return $this->applyPicMetric($query, $filter, $picMetric)
-                ->orderByDesc('contents.created_date')
-                ->orderByDesc('contents.id')
-                ->paginate($perPage);
-        }
-
-        $query->active();
-
-        if ($deadline === self::DEADLINE_NONE) {
+            $this->applyPicMetricLink($query, $filter, $picMetric);
+        } elseif ($deadline === self::DEADLINE_NONE) {
             $this->applyWithoutDeadline($query, $filter);
         } elseif ($deadline !== null) {
             $this->applyDeadlineLink($query, $deadline, $deadlinePeriod);
@@ -96,7 +92,7 @@ class WorksheetContentService
             ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
             ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
             ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.production_status', $filter->statuses))
-            ->when($filter->picIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_account_id', $filter->picIds))
+            ->when($filter->picIds !== [] && $picMetric !== 'assigned', fn (Builder $q) => $q->whereIn('contents.pic_account_id', $filter->picIds))
             ->when($filter->divisionIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_division_id', $filter->divisionIds));
 
         return $query
@@ -149,6 +145,34 @@ class WorksheetContentService
             ->when($to !== null, fn (Builder $q) => $q->where('contents.upload_date', '<=', $to));
 
         $this->dashboardRepository->applyNotPostedStatus($query->getQuery());
+    }
+
+    /**
+     * PIC contribution drilldown, same definitions as CreativeDeskDashboardPicContributionService:
+     * assigned matches assignment events in the period regardless of the current PIC, completed matches
+     * currently Posted contents by upload_date. Archived contents stay in for both metrics.
+     *
+     * @param  Builder<Content>  $query
+     */
+    private function applyPicMetricLink(Builder $query, CreativeDeskDashboardFilter $filter, string $picMetric): void
+    {
+        if ($picMetric === 'assigned') {
+            $query->whereExists(fn ($q) => $q->selectRaw('1')
+                ->from('events')
+                ->whereColumn('events.content_id', 'contents.id')
+                ->where('events.field', 'pic_account_id')
+                ->whereNotNull('events.to_value')
+                ->whereBetween('events.at', [$filter->startAtString(), $filter->endAtString()])
+                ->when($filter->picIds !== [], fn ($w) => $w->whereIn('events.to_value', array_map('strval', $filter->picIds))));
+
+            return;
+        }
+
+        $query->whereIn('contents.production_status', $this->dashboardRepository->postedStatusOptionIds())
+            ->whereNotNull('contents.pic_account_id')
+            ->whereNotNull('contents.pic_division_id')
+            ->where('contents.upload_date', '>=', $filter->dateFrom())
+            ->when($filter->nextDayDateString() !== null, fn (Builder $q) => $q->where('contents.upload_date', '<', $filter->nextDayDateString()));
     }
 
     /**
@@ -236,22 +260,6 @@ class WorksheetContentService
         }
 
         return $this->show($content->fresh());
-    }
-
-    /**
-     * Kontribusi PIC Produksi drilldown (SAV-29): the same repository queries as the Dashboard endpoint, archived contents included,
-     * and statuses[] ignored like that endpoint does.
-     */
-    private function applyPicMetric(Builder $query, CreativeDeskDashboardFilter $filter, string $picMetric): Builder
-    {
-        if ($picMetric === 'assigned') {
-            return $query->whereIn('contents.id', $this->dashboardRepository->picAssignmentEventsQuery($filter)->select('events.content_id'));
-        }
-
-        return $query->whereIn('contents.id', $this->dashboardRepository
-            ->contentsForKpiQuery($filter, dateColumn: 'upload_date', staffColumn: 'pic_account_id')
-            ->whereIn('contents.production_status', $this->dashboardRepository->postedStatusOptionIds())
-            ->select('contents.id'));
     }
 
     /**

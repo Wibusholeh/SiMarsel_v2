@@ -16,9 +16,9 @@ class WorksheetContentIndexRequest extends CreativeDeskDashboardFilterRequest
 
     public const DEADLINE_CATEGORIES = ['upcoming', 'due_today', 'overdue'];
 
-    public const SEARCH_MAX_LENGTH = 100;
-
     public const PIC_METRICS = ['assigned', 'completed'];
+
+    public const SEARCH_MAX_LENGTH = 100;
 
     public function authorize(): bool
     {
@@ -61,9 +61,8 @@ class WorksheetContentIndexRequest extends CreativeDeskDashboardFilterRequest
                 if ($this->filled('deadline') && $this->filled('queue_group')) {
                     $validator->errors()->add('queue_group', 'Pilih salah satu: deadline atau queue_group.');
                 }
-
                 if ($this->filled('pic_metric') && ($this->filled('deadline') || $this->filled('queue_group'))) {
-                    $validator->errors()->add('pic_metric', 'pic_metric tidak dapat digabung dengan deadline atau queue_group.');
+                    $validator->errors()->add('pic_metric', 'Pilih salah satu: pic_metric, deadline, atau queue_group.');
                 }
             },
         ];
@@ -144,7 +143,7 @@ class WorksheetContentIndexRequest extends CreativeDeskDashboardFilterRequest
             'deadline' => 'Deadline',
             'search' => 'Pencarian judul',
             'queue_group' => 'Kelompok antrean',
-            'pic_metric' => 'Metrik PIC Produksi',
+            'pic_metric' => 'Metrik PIC',
             'per_page' => 'Jumlah per halaman',
             'page' => 'Halaman',
         ];
