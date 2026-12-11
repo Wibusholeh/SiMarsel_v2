@@ -2,15 +2,21 @@ import { showToast } from '../../components/toast';
 import {
     describeCreateKontenError,
     fetchContentWorkflow,
-    mergeWorkflowDeadlineState,
+    fetchEditorCandidates,
+    mergeWorkflowState,
+    normalizeEditorAccount,
+    updateContentProductionStatus,
     updateContentDeadline,
+    updateContentEditor,
+    updateContentResultLink,
+    updateContentTalent,
+    updateContentTalentStatus,
 } from './api';
 import { INITIAL_CONTENTS, INITIAL_OPTIONS } from './fixtures';
 import {
+    POSTED_STATUS_ID,
     applyContentEdit,
-    applyCreativeStatus,
-    applyEditorAssignment,
-    applyResultLink,
+    applyProductionStatus,
     applyTalentUpdate,
     buildContentPayload,
     computeCompletion,
@@ -19,6 +25,7 @@ import {
     defaultFilters,
     filterContents,
     formatReadableDate,
+    getTodayWibDate,
     hasActiveFilters,
     isInitialDeadlineEvent,
     validateContentForm,
@@ -53,6 +60,8 @@ export function createKonten() {
         workflowState: 'idle',
         workflowError: '',
         editorCandidatesLoading: false,
+        editorCandidatesError: '',
+        postedInfo: { open: false, contentId: null, date: '' },
         linkEditorOpen: false,
         linkDraft: '',
         linkError: '',
@@ -104,6 +113,7 @@ export function createKonten() {
                 },
                 true,
             );
+            this.loadEditorCandidates();
         },
 
         get activeTableStatusContent() {
@@ -179,7 +189,7 @@ export function createKonten() {
             if (String(this.filters.search ?? '').trim() !== '') count += 1;
             if (this.filters.app !== 'all') count += 1;
             if (this.periodPreset !== 'this_month') count += 1;
-            if (this.filters.creativeStatus !== 'all') count += 1;
+            if (this.filters.productionStatus !== 'all') count += 1;
             if (this.filters.editorId !== 'all') count += 1;
             if (this.filters.divisionId !== 'all') count += 1;
             if (this.filters.deadline !== 'all') count += 1;
@@ -191,7 +201,7 @@ export function createKonten() {
         },
 
         get statusFilterLabel() {
-            return this.filters.creativeStatus === 'all' ? 'Semua' : this.creativeStatusObj(this.filters.creativeStatus).label;
+            return this.filters.productionStatus === 'all' ? 'Semua' : this.productionStatusObj(this.filters.productionStatus).label;
         },
 
         get editorFilterLabel() {
@@ -244,9 +254,9 @@ export function createKonten() {
                 if (byType[item.type] !== undefined) {
                     byType[item.type] += 1;
                 }
-                if (item.creative_status === 'creative:7') {
+                if (item.production_status === 'creative:7') {
                     published += 1;
-                } else if (item.creative_status === 'creative:5') {
+                } else if (item.production_status === 'creative:5') {
                     revision += 1;
                 } else {
                     inProgress += 1;
@@ -343,6 +353,89 @@ export function createKonten() {
             return (this.workflowVersions[contentId] ?? 0) === version;
         },
 
+        upsertEditorOptions(accounts = []) {
+            const list = Array.isArray(this.options.editors) ? [...this.options.editors] : [];
+            for (const account of accounts) {
+                if (!account || account.id === null || account.id === undefined) {
+                    continue;
+                }
+                const idx = list.findIndex((item) => Number(item.id) === Number(account.id));
+                if (idx !== -1) {
+                    list[idx] = { ...list[idx], ...account };
+                } else {
+                    list.push(account);
+                }
+            }
+            this.options.editors = list;
+        },
+
+        async loadEditorCandidates() {
+            this.editorCandidatesLoading = true;
+            this.editorCandidatesError = '';
+            try {
+                const candidates = await fetchEditorCandidates();
+                this.options.editorCandidates = candidates;
+                this.upsertEditorOptions(candidates);
+            } catch (error) {
+                const info = describeCreateKontenError(error, 'Gagal memuat daftar kandidat Editor.');
+                this.editorCandidatesError = info.message;
+            } finally {
+                this.editorCandidatesLoading = false;
+            }
+        },
+
+        applyWorkflowResponse(contentId, workflowData) {
+            if (!workflowData) {
+                return null;
+            }
+            const idx = this.contents.findIndex((item) => item.id === contentId);
+            if (idx === -1) {
+                return null;
+            }
+            const merged = this.mergeWorkflowInto(this.contents[idx], workflowData);
+            this.contents[idx] = merged;
+            return merged;
+        },
+
+        mergeWorkflowInto(content, workflowData) {
+            if (workflowData.pic) {
+                this.upsertEditorOptions([normalizeEditorAccount(workflowData.pic)]);
+            }
+            return mergeWorkflowState(content, workflowData, {
+                editors: this.options.editors,
+                productionStatuses: this.options.productionStatuses,
+            });
+        },
+
+        // Shared PATCH flow for Detail/Worksheet controls: saving state, merge response, toast, or show the server error.
+        async runWorkflowMutation(contentId, request, { title, text, fallback }) {
+            this.workflowState = 'saving';
+            this.workflowError = '';
+            this.openMenu = null;
+            try {
+                const workflowData = await request();
+                this.bumpWorkflowVersion(contentId);
+                this.historyRequestToken += 1;
+                if (workflowData) {
+                    this.applyWorkflowResponse(contentId, workflowData);
+                }
+                this.workflowState = 'idle';
+                if (title) {
+                    showToast({ title, text: typeof text === 'function' ? text(workflowData) : text });
+                }
+                return { ok: true, data: workflowData };
+            } catch (error) {
+                const info = describeCreateKontenError(error, fallback);
+                this.workflowState = 'error';
+                this.workflowError = info.message;
+                // The error banner lives in Detail; Worksheet changes need a visible notice too.
+                if (this.view !== 'detail') {
+                    showToast({ type: 'info', title: 'Perubahan gagal disimpan', text: info.message });
+                }
+                return { ok: false, info };
+            }
+        },
+
         isBackendContent(content) {
             return Boolean(content && content.id !== null && content.id !== undefined && !content.is_fixture);
         },
@@ -358,10 +451,7 @@ export function createKonten() {
                 if (!workflowData || !this.isLatestWorkflowVersion(contentId, version)) {
                     return;
                 }
-                const idx = this.contents.findIndex((item) => item.id === contentId);
-                if (idx !== -1) {
-                    this.contents[idx] = mergeWorkflowDeadlineState(this.contents[idx], workflowData);
-                }
+                this.applyWorkflowResponse(contentId, workflowData);
                 if (this.view === 'form' && this.form.mode === 'edit' && this.form.id === contentId && !this.formDirty) {
                     this.form.upload_date = workflowData.upload_date ?? '';
                     this.form.original_upload_date = workflowData.upload_date ?? null;
@@ -411,9 +501,8 @@ export function createKonten() {
                 if (requestToken !== this.historyRequestToken || !this.isLatestWorkflowVersion(contentId, version)) {
                     return;
                 }
-                const idx = this.contents.findIndex((item) => item.id === contentId);
-                if (idx !== -1 && workflowData) {
-                    this.contents[idx] = mergeWorkflowDeadlineState(this.contents[idx], workflowData);
+                if (workflowData) {
+                    this.applyWorkflowResponse(contentId, workflowData);
                 }
                 this.historyState = 'success';
             } catch (error) {
@@ -449,67 +538,146 @@ export function createKonten() {
             }, 120);
         },
 
-        assignEditor(editorId) {
-            const target = editorId === null ? null : Number(editorId);
-            const candidate = this.editorCandidates.find((ed) => ed.id === target);
-            if (target !== null && !candidate) {
+        async assignEditor(editorId) {
+            if (!this.selectedContent || this.selectedContent.archived || this.workflowState === 'saving') {
+                return;
+            }
+            if (!this.isBackendContent(this.selectedContent)) {
                 this.workflowState = 'error';
-                this.workflowError = 'Kandidat Editor tidak tersedia pada daftar dari sistem.';
+                this.workflowError = 'Data contoh tidak dapat mengubah PIC Produksi di server. Gunakan konten dari backend.';
                 this.openMenu = null;
                 return;
             }
-            this.updateSelectedContent(
-                (item) => applyEditorAssignment(item, target, this.editorCandidates),
-                'Editor diperbarui',
-                candidate ? `Konten ditugaskan ke ${candidate.fullname}.` : 'Penugasan Editor dikosongkan.',
+            // PIC Produksi is mandatory: it can only be replaced by another PIC, never cleared.
+            if (editorId === null || editorId === undefined || editorId === '') {
+                this.workflowState = 'error';
+                this.workflowError = 'PIC Produksi wajib dipilih.';
+                this.openMenu = null;
+                return;
+            }
+            const targetId = this.selectedId;
+            const accountId = Number(editorId);
+            const candidate = this.editorCandidates.find((ed) => ed.id === accountId);
+            await this.runWorkflowMutation(
+                targetId,
+                () => updateContentEditor(targetId, { accountId, divisionId: candidate?.division_id ?? null }),
+                {
+                    title: 'PIC Produksi diperbarui',
+                    text: (data) => `Konten ditugaskan ke ${data?.pic?.fullname ?? candidate?.fullname ?? 'PIC terpilih'}.`,
+                    fallback: 'Gagal memperbarui penugasan PIC Produksi.',
+                },
             );
         },
 
-        updateContentCreativeStatus(contentId, statusId) {
-            const idx = this.contents.findIndex((item) => item.id === contentId);
-            if (idx === -1 || this.contents[idx].archived) {
-                this.closeMenus();
-                return;
-            }
-            const statusObj = this.options.creativeStatuses.find((st) => st.id === statusId);
-            if (!statusObj) {
-                this.workflowState = 'error';
-                this.workflowError = 'Nilai Status Produksi tidak valid.';
-                this.closeMenus();
-                return;
-            }
+        async updateContentProductionStatus(contentId, statusId) {
+            const content = this.contents.find((item) => item.id === contentId);
             this.closeMenus();
-            this.contents[idx] = applyCreativeStatus(this.contents[idx], statusId, this.options.creativeStatuses);
-            showToast({
-                title: 'Status Produksi diperbarui',
-                text: `Status diubah ke ${statusObj.label}.`,
-            });
-        },
-
-        updateCreativeStatus(statusId) {
-            const statusObj = this.options.creativeStatuses.find((st) => st.id === statusId);
+            if (!content || content.archived || this.workflowState === 'saving') {
+                return;
+            }
+            const statusObj = this.options.productionStatuses.find((st) => st.id === statusId);
             if (!statusObj) {
                 this.workflowState = 'error';
                 this.workflowError = 'Nilai Status Produksi tidak valid.';
-                this.openMenu = null;
                 return;
             }
-            this.updateSelectedContent(
-                (item) => applyCreativeStatus(item, statusId, this.options.creativeStatuses),
-                'Status Produksi diperbarui',
-                `Status diubah ke ${statusObj.label}.`,
+            if (statusId === content.production_status) {
+                return;
+            }
+            // Worksheet/Detail have no date picker: entering Posted stamps today's WIB date, editable later in Edit Konten.
+            const isPosted = statusId === POSTED_STATUS_ID;
+            const today = getTodayWibDate();
+            if (!this.isBackendContent(content)) {
+                const idx = this.contents.indexOf(content);
+                const updated = applyProductionStatus(content, statusId, this.options.productionStatuses);
+                this.contents[idx] = isPosted ? { ...updated, published_date: today } : updated;
+                if (isPosted) {
+                    this.openPostedInfo(contentId, today);
+                } else {
+                    showToast({ title: 'Status Produksi diperbarui', text: `Status diubah ke ${statusObj.label}.` });
+                }
+                return;
+            }
+            const result = await this.runWorkflowMutation(
+                contentId,
+                () => updateContentProductionStatus(contentId, { status: statusId, publishedDate: today }),
+                {
+                    // The Posted notice dialog replaces the toast.
+                    title: isPosted ? null : 'Status Produksi diperbarui',
+                    text: `Status diubah ke ${statusObj.label}.`,
+                    fallback: 'Gagal memperbarui Status Produksi.',
+                },
             );
+            if (result.ok && isPosted) {
+                this.openPostedInfo(contentId, result.data?.published_date ?? today);
+            }
         },
 
-        updateTalent(talentName, talentStatus) {
-            if (!this.selectedContent) {
+        updateProductionStatus(statusId) {
+            if (this.selectedId !== null) {
+                return this.updateContentProductionStatus(this.selectedId, statusId);
+            }
+        },
+
+        openPostedInfo(contentId, date) {
+            this.postedInfo = { open: true, contentId, date };
+        },
+
+        closePostedInfo() {
+            this.postedInfo = { open: false, contentId: null, date: '' };
+        },
+
+        editPostedDate() {
+            const content = this.contents.find((item) => item.id === this.postedInfo.contentId);
+            this.closePostedInfo();
+            this.openEdit(content);
+        },
+
+        get publishedDateMax() {
+            return getTodayWibDate();
+        },
+
+        async updateTalent(talentName, talentStatus) {
+            if (!this.selectedContent || this.selectedContent.archived || this.workflowState === 'saving') {
                 return;
             }
-            this.updateSelectedContent(
-                (item) => applyTalentUpdate(item, talentName, talentStatus),
-                'Info Talent diperbarui',
-                'Informasi Talent dan Status Talent disimpan.',
-            );
+            const normalizedTalent = talentName ? String(talentName).trim() : null;
+            const currentTalent = this.selectedContent.talent_name ? String(this.selectedContent.talent_name).trim() : null;
+            const normalizedStatus = talentStatus || null;
+            const talentChanged = normalizedTalent !== currentTalent;
+            const statusChanged = normalizedStatus !== (this.selectedContent.talent_status || null);
+
+            if (!this.isBackendContent(this.selectedContent)) {
+                if (talentChanged) {
+                    this.workflowState = 'error';
+                    this.workflowError = 'Data contoh tidak dapat mengubah Talent di server. Gunakan konten dari backend.';
+                    this.openMenu = null;
+                    return;
+                }
+                this.updateSelectedContent(
+                    (item) => applyTalentUpdate(item, normalizedTalent, normalizedStatus),
+                    'Info Talent diperbarui',
+                    'Informasi Talent dan Status Talent disimpan.',
+                );
+                return;
+            }
+
+            const targetId = this.selectedId;
+            if (talentChanged) {
+                await this.runWorkflowMutation(targetId, () => updateContentTalent(targetId, normalizedTalent), {
+                    title: 'Info Talent diperbarui',
+                    text: normalizedTalent ? 'Informasi Talent berhasil diperbarui.' : 'Informasi Talent dikosongkan.',
+                    fallback: 'Gagal memperbarui informasi Talent.',
+                });
+            } else if (statusChanged) {
+                await this.runWorkflowMutation(targetId, () => updateContentTalentStatus(targetId, normalizedStatus), {
+                    title: 'Status Talent diperbarui',
+                    text: normalizedStatus
+                        ? `Status Talent diubah ke ${this.optionLabel('talentStatuses', normalizedStatus)}.`
+                        : 'Status Talent dikosongkan.',
+                    fallback: 'Gagal memperbarui Status Talent.',
+                });
+            }
         },
 
         openLinkEditor() {
@@ -528,25 +696,56 @@ export function createKonten() {
             this.linkDraft = '';
         },
 
-        saveResultLink() {
-            const error = validateResultLink(this.linkDraft);
+        async saveResultLink() {
+            if (!this.selectedContent || this.selectedContent.archived || this.workflowState === 'saving') {
+                return;
+            }
+            const nextLink = String(this.linkDraft ?? '').trim();
+            if (!nextLink) {
+                this.linkError = 'Link Hasil wajib diisi dengan URL http:// atau https://.';
+                return;
+            }
+            const error = validateResultLink(nextLink);
             if (error) {
                 this.linkError = error;
                 return;
             }
-            const nextLink = String(this.linkDraft ?? '').trim();
+            if (!this.isBackendContent(this.selectedContent)) {
+                this.linkError = 'Data contoh tidak dapat mengubah Link Hasil di server. Gunakan konten dari backend.';
+                return;
+            }
+            const targetId = this.selectedId;
             this.linkError = '';
-            this.linkEditorOpen = false;
-            this.updateSelectedContent(
-                (item) => applyResultLink(item, nextLink, 'Baru saja'),
-                nextLink ? 'Link Hasil disimpan' : 'Link Hasil dihapus',
-                nextLink ? 'Tautan hasil produksi berhasil diperbarui.' : 'Tautan hasil produksi dikosongkan.',
-            );
+            this.workflowState = 'saving';
+            this.workflowError = '';
+
+            try {
+                const workflowData = await updateContentResultLink(targetId, nextLink);
+                this.bumpWorkflowVersion(targetId);
+                this.historyRequestToken += 1;
+                if (workflowData) {
+                    this.applyWorkflowResponse(targetId, workflowData);
+                }
+                this.linkEditorOpen = false;
+                this.workflowState = 'idle';
+                showToast({
+                    title: 'Link Hasil disimpan',
+                    text: 'Tautan hasil produksi berhasil diperbarui.',
+                });
+            } catch (err) {
+                const info = describeCreateKontenError(err, 'Gagal menyimpan Link Hasil.');
+                this.workflowState = 'error';
+                this.workflowError = info.message;
+                this.linkError = info.fields.link || info.message;
+            }
         },
 
         retryWorkflow() {
             this.workflowState = 'idle';
             this.workflowError = '';
+            if (this.editorCandidatesError) {
+                this.loadEditorCandidates();
+            }
         },
 
         get deadlineRequiresReason() {
@@ -646,7 +845,7 @@ export function createKonten() {
                 if (!response.skipped && idx !== -1 && response.data) {
                     this.bumpWorkflowVersion(targetId);
                     this.historyRequestToken += 1;
-                    this.contents[idx] = mergeWorkflowDeadlineState(this.contents[idx], response.data);
+                    this.applyWorkflowResponse(targetId, response.data);
                 }
                 this.deadlineSaving = false;
                 this.historyState = 'success';
@@ -681,6 +880,20 @@ export function createKonten() {
             return isInitialDeadlineEvent(ev);
         },
 
+        historyEventLabel(ev) {
+            if (isInitialDeadlineEvent(ev)) {
+                return 'Penetapan Deadline';
+            }
+            const labels = {
+                upload_date: 'Perubahan Deadline',
+                pic_account_id: 'Penugasan PIC Produksi',
+                link: 'Link Hasil',
+                production_status: 'Status Produksi',
+                published_date: 'Tanggal Tayang',
+            };
+            return labels[ev.field] ?? ev.field;
+        },
+
         divisionBadgeClass(divisionName) {
             if (divisionName === 'Creative') {
                 return this.darkMode
@@ -706,10 +919,23 @@ export function createKonten() {
         },
 
         selectFormField(field, value) {
+            const previousValue = this.form[field];
             this.form[field] = value;
             this.markDirty();
             delete this.formErrors[field];
+            if (field === 'production_status' && value === POSTED_STATUS_ID && previousValue !== POSTED_STATUS_ID) {
+                // Entering Posted stamps today (WIB); going back to a stored Posted restores its saved date.
+                this.form.published_date = this.form.original_production_status === POSTED_STATUS_ID
+                    ? (this.form.original_published_date || getTodayWibDate())
+                    : getTodayWibDate();
+                delete this.formErrors.published_date;
+            }
             this.openMenu = null;
+        },
+
+        // The date stays editable for as long as the content is Posted, not only when it first becomes Posted.
+        get formNeedsPublishedDate() {
+            return this.form.mode === 'edit' && this.form.production_status === POSTED_STATUS_ID;
         },
 
         openDeadlinePicker(menuName = 'form-deadline') {
@@ -727,6 +953,28 @@ export function createKonten() {
                 this.calendarMonth = now.getMonth();
             }
             this.openMenu = menuName;
+        },
+
+        openPublishedDatePicker() {
+            if (this.openMenu === 'form-published-date') {
+                this.openMenu = null;
+                return;
+            }
+            const [y, m] = (this.form.published_date || getTodayWibDate()).split('-').map(Number);
+            this.calendarYear = y;
+            this.calendarMonth = m - 1;
+            this.openMenu = 'form-published-date';
+        },
+
+        pickPublishedDate(iso) {
+            // Backend rejects future dates (WIB); the calendar disables them, this guards keyboard/stale clicks.
+            if (!iso || iso > getTodayWibDate()) {
+                return;
+            }
+            this.form.published_date = iso;
+            this.markDirty();
+            delete this.formErrors.published_date;
+            this.openMenu = null;
         },
 
         shiftCalendarMonth(delta) {
@@ -887,6 +1135,66 @@ export function createKonten() {
                 const deadlineChanged = Boolean(nextUploadDate && nextUploadDate !== currentUploadDate);
                 let workflowData = null;
 
+                if (this.isBackendContent(previous)) {
+                    const nextPicId = this.form.editor_account_id ?? null;
+                    const picChanged = nextPicId !== null && nextPicId !== (previous.editor_account_id ?? null);
+                    const nextTalent = this.form.talent_name || null;
+                    const talentChanged = nextTalent !== (previous.talent_name || null);
+                    const nextTalentStatus = this.form.talent_status || null;
+                    const talentStatusChanged = nextTalentStatus !== (previous.talent_status || null);
+                    const nextLink = String(this.form.link ?? '').trim();
+                    const linkChanged = Boolean(nextLink && nextLink !== String(previous.link ?? '').trim());
+                    const nextStatus = this.form.production_status;
+                    const statusChanged = nextStatus !== previous.production_status;
+                    // Already Posted: a corrected date is sent as Posted again (backend logs only the published_date event).
+                    const publishedDateChanged = nextStatus === POSTED_STATUS_ID
+                        && !statusChanged
+                        && (this.form.published_date || '') !== (previous.published_date || '');
+                    const statusRequest = () => updateContentProductionStatus(previous.id, {
+                        status: nextStatus,
+                        publishedDate: this.form.published_date,
+                    });
+                    // PIC is locked while Posted: leave Posted before changing PIC, and enter Posted only after it.
+                    const leavesPosted = statusChanged && previous.production_status === POSTED_STATUS_ID;
+
+                    // Each request runs only if the previous one succeeded; a failure stops before later writes.
+                    try {
+                        if (leavesPosted) {
+                            workflowData = await statusRequest();
+                        }
+                        if (picChanged) {
+                            const divisionId = this.editorObj(nextPicId)?.division_id ?? null;
+                            workflowData = await updateContentEditor(previous.id, { accountId: nextPicId, divisionId });
+                        }
+                        if (talentChanged) {
+                            workflowData = await updateContentTalent(previous.id, nextTalent);
+                        }
+                        if (talentStatusChanged) {
+                            workflowData = await updateContentTalentStatus(previous.id, nextTalentStatus);
+                        }
+                        if (linkChanged) {
+                            workflowData = await updateContentResultLink(previous.id, nextLink);
+                        }
+                        if ((statusChanged && !leavesPosted) || publishedDateChanged) {
+                            workflowData = await statusRequest();
+                        }
+                    } catch (error) {
+                        const info = describeCreateKontenError(error, 'Gagal menyimpan perubahan kontrol produksi. Silakan coba lagi.');
+                        this.saving = false;
+                        const fieldKeys = ['editor_account_id', 'talent_name', 'talent_status', 'link', 'production_status', 'published_date'];
+                        this.formErrors = {
+                            ...this.formErrors,
+                            ...Object.fromEntries(fieldKeys.filter((key) => info.fields[key]).map((key) => [key, info.fields[key]])),
+                        };
+                        this.formSubmitError = info.message;
+                        // Earlier requests may have succeeded; keep the content in sync with what the server saved.
+                        if (workflowData) {
+                            this.applyWorkflowResponse(previous.id, workflowData);
+                        }
+                        return;
+                    }
+                }
+
                 if (deadlineChanged) {
                     if (!this.isBackendContent(previous)) {
                         this.saving = false;
@@ -899,7 +1207,7 @@ export function createKonten() {
                             uploadDate: nextUploadDate,
                             reason: this.form.deadline_reason,
                         });
-                        workflowData = response.data;
+                        workflowData = response.data ?? workflowData;
                     } catch (error) {
                         const info = describeCreateKontenError(error, 'Gagal menyimpan perubahan deadline. Silakan coba lagi.');
                         this.saving = false;
@@ -934,10 +1242,13 @@ export function createKonten() {
                 }
 
                 let nextContent = editResult.content;
+                if (!this.isBackendContent(previous) && nextContent.production_status === POSTED_STATUS_ID) {
+                    nextContent = { ...nextContent, published_date: this.form.published_date };
+                }
                 if (workflowData) {
                     this.bumpWorkflowVersion(nextContent.id);
                     this.historyRequestToken += 1;
-                    nextContent = mergeWorkflowDeadlineState(nextContent, workflowData);
+                    nextContent = this.mergeWorkflowInto(nextContent, workflowData);
                 }
 
                 this.contents[idx] = nextContent;
@@ -970,7 +1281,7 @@ export function createKonten() {
                     created_date: '2026-11-30',
                     deadline_state: payload.upload_date ? 'upcoming' : 'none',
                     deadline_note: payload.upload_date ? 'Terjadwal' : 'Belum ditetapkan',
-                    creative_status: 'creative:1',
+                    production_status: 'creative:1',
                     editor_account_id: null,
                     link: null,
                     link_at: null,
@@ -1002,8 +1313,8 @@ export function createKonten() {
             return this.options[group]?.find((opt) => opt.id === id)?.label ?? fallback;
         },
 
-        creativeStatusObj(id) {
-            return this.options.creativeStatuses.find((opt) => opt.id === id) ?? { label: '-', stage: 1, semantic: 'neutral' };
+        productionStatusObj(id) {
+            return this.options.productionStatuses.find((opt) => opt.id === id) ?? { label: '-', stage: 1, semantic: 'neutral' };
         },
 
         editorObj(id) {

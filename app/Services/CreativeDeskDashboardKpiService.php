@@ -64,7 +64,7 @@ class CreativeDeskDashboardKpiService
         if ($postedIds !== []) {
             $realizationsByDivision = $this->repository
                 ->contentsForKpiQuery($filter, dateColumn: 'upload_date')
-                ->whereIn('contents.creative_status', $postedIds)
+                ->whereIn('contents.production_status', $postedIds)
                 ->whereIn('contents.pic_division_id', $eligibleIds)
                 ->select('contents.pic_division_id as division_id')
                 ->selectRaw('COUNT(DISTINCT contents.id) as total')
@@ -115,7 +115,7 @@ class CreativeDeskDashboardKpiService
             ? null
             : (int) $this->repository
                 ->contentsForKpiQuery($filter, dateColumn: 'upload_date')
-                ->whereIn('contents.creative_status', $postedIds)
+                ->whereIn('contents.production_status', $postedIds)
                 ->selectRaw('COUNT(DISTINCT contents.id) as total')
                 ->value('total');
 
@@ -164,7 +164,7 @@ class CreativeDeskDashboardKpiService
         if ($postedIds !== [] && $kpiTypeByDivisionId !== []) {
             $realizationRows = $this->repository
                 ->contentsForKpiQuery($filter, dateColumn: 'upload_date', staffColumn: 'pic_account_id')
-                ->whereIn('contents.creative_status', $postedIds)
+                ->whereIn('contents.production_status', $postedIds)
                 ->select(['contents.pic_account_id as account_id', 'contents.pic_division_id as division_id'])
                 ->selectRaw('COUNT(DISTINCT contents.id) as total')
                 ->groupBy('contents.pic_account_id', 'contents.pic_division_id')

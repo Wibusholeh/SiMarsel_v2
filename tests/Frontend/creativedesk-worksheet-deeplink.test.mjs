@@ -65,31 +65,45 @@ test('production queue indicators forward exact SAV-26 group keys and active per
     assert.equal(buildQueueDeepLink({ key: 'unknown_group' }, {}), null);
 });
 
-test('PIC Produksi contribution keeps assigned and completed metrics separate per accounts.id', () => {
+test('PIC Produksi contribution carries the clicked row (accounts.id + division.id) and a pic_metric', () => {
     const assigned = plain(buildPicContributionDeepLink(
-        { metric: 'assigned', accountId: 7 },
+        { metric: 'assigned', accountId: 7, divisionId: 1 },
         { dateFrom: '2026-12-01', dateTo: '2026-12-31', apps: ['app:1'], types: ['Video'] },
     ));
     assert.equal(
         decode(assigned.url),
-        '/creative-desk/create-konten?pic_ids[]=7&editor_metric=assigned&date_from=2026-12-01&date_to=2026-12-31&apps[]=app:1&types[]=Video',
+        '/creative-desk/create-konten?pic_ids[]=7&pic_metric=assigned&date_from=2026-12-01&date_to=2026-12-31&apps[]=app:1&types[]=Video&division_ids[]=1',
     );
-    assert.equal('division_ids' in assigned.params, false);
     assert.equal(decode(assigned.url).includes('date_basis'), false);
+    assert.equal(decode(assigned.url).includes('editor_metric'), false);
 
-    // The clicked PIC replaces the global PIC filter; an active division filter is kept.
+    // The clicked row replaces the global PIC and division filters; app, type and period are kept;
+    // statuses[] is not forwarded because the contribution endpoint ignores it.
     const completed = plain(buildPicContributionDeepLink(
-        { metric: 'completed', accountId: 7 },
-        { month: '2026-12', divisionIds: [2], picIds: [9] },
+        { metric: 'completed', accountId: 7, divisionId: 3 },
+        { month: '2026-12', apps: ['app:2'], statuses: ['creative:1'], divisionIds: [2], picIds: [9] },
     ));
     assert.equal(
         decode(completed.url),
-        '/creative-desk/create-konten?pic_ids[]=7&editor_metric=completed&month=2026-12&division_ids[]=2',
+        '/creative-desk/create-konten?pic_ids[]=7&pic_metric=completed&month=2026-12&apps[]=app:2&division_ids[]=3',
     );
+    assert.equal('statuses' in completed.params, false);
+});
 
-    // Rejects display names, non-integer identifiers and unknown metrics.
-    assert.equal(buildPicContributionDeepLink({ metric: 'assigned', accountId: 'Budi PIC' }, {}), null);
-    assert.equal(buildPicContributionDeepLink({ metric: 'total', accountId: 7 }, {}), null);
+test('the same PIC in two content divisions gets two different contribution links', () => {
+    const creative = plain(buildPicContributionDeepLink({ metric: 'completed', accountId: 3, divisionId: 1 }, { month: '2026-12' }));
+    const marketing = plain(buildPicContributionDeepLink({ metric: 'completed', accountId: 3, divisionId: 2 }, { month: '2026-12' }));
+
+    assert.equal(decode(creative.url), '/creative-desk/create-konten?pic_ids[]=3&pic_metric=completed&month=2026-12&division_ids[]=1');
+    assert.equal(decode(marketing.url), '/creative-desk/create-konten?pic_ids[]=3&pic_metric=completed&month=2026-12&division_ids[]=2');
+});
+
+test('contribution links reject display names, missing or non-integer ids, unknown metrics and the old editor_metric name', () => {
+    assert.equal(buildPicContributionDeepLink({ metric: 'assigned', accountId: 'Budi PIC', divisionId: 1 }, {}), null);
+    assert.equal(buildPicContributionDeepLink({ metric: 'assigned', accountId: 7 }, {}), null);
+    assert.equal(buildPicContributionDeepLink({ metric: 'assigned', accountId: 7, divisionId: 'Creative' }, {}), null);
+    assert.equal(buildPicContributionDeepLink({ metric: 'total', accountId: 7, divisionId: 1 }, {}), null);
+    assert.equal(decode(toWorksheetUrl({ pic_ids: [7], editor_metric: 'assigned' })), '/creative-desk/create-konten?pic_ids[]=7');
 });
 
 test('deadline and queue drilldowns forward every active global dimension filter so Worksheet matches the Dashboard count', () => {
@@ -123,7 +137,11 @@ test('SAV-5 target indicators (calendar_plans and kpis) never produce Worksheet 
     assert.equal(buildWorksheetDeepLink('calendar_target', { target: 20, realization: 16 }, {}), null);
     assert.equal(buildWorksheetDeepLink('individual_kpi', { account_id: 7, target: 10 }, {}), null);
     assert.equal(buildWorksheetDeepLink('unknown', {}, {}), null);
-    assert.equal(buildWorksheetDeepLink('editor_contribution', { metric: 'assigned', accountId: 7 }, {}), null);
+    assert.equal(buildWorksheetDeepLink('editor_contribution', { metric: 'assigned', accountId: 7, divisionId: 1 }, {}), null);
+    assert.equal(
+        decode(buildWorksheetDeepLink('pic_contribution', { metric: 'assigned', accountId: 7, divisionId: 1 }, {}).url),
+        '/creative-desk/create-konten?pic_ids[]=7&pic_metric=assigned&division_ids[]=1',
+    );
 });
 
 test('display labels and invalid identifiers are dropped instead of replacing source IDs', () => {

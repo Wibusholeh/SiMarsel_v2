@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'production_start_date',
     'talent_status',
     'talent_name',
-    'creative_status',
+    'production_status',
     'priority',
     'link',
     'notes',
@@ -101,9 +101,9 @@ class Content extends Model
         return $this->belongsTo(Option::class, 'talent_name', 'id');
     }
 
-    public function creativeStatusOption(): BelongsTo
+    public function productionStatusOption(): BelongsTo
     {
-        return $this->belongsTo(Option::class, 'creative_status', 'id');
+        return $this->belongsTo(Option::class, 'production_status', 'id');
     }
 
     public function marketingUser(): BelongsTo
@@ -148,7 +148,7 @@ class Content extends Model
             'appOption',
             'talentStatusOption',
             'talentNameOption',
-            'creativeStatusOption',
+            'productionStatusOption',
             'marketingUser',
             'pic',
             'picDivision',

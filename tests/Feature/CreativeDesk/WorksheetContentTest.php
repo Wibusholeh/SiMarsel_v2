@@ -102,7 +102,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'created_date' => '2026-12-05',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
             'archived' => false,
@@ -112,7 +112,7 @@ class WorksheetContentTest extends TestCase
         ContentEvent::factory()->count(4)->create([
             'content_id' => $c1->id,
             'user_id' => $this->user->id,
-            'field' => 'creative_status',
+            'field' => 'production_status',
         ]);
 
         $c2 = Content::factory()->create([
@@ -120,7 +120,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:2',
             'type' => 'Carousel',
             'created_date' => '2026-12-06',
-            'creative_status' => 'creative:3',
+            'production_status' => 'creative:3',
             'pic_account_id' => $this->picMarketing->id,
             'pic_division_id' => $this->marketingDivision->id,
             'archived' => false,
@@ -131,7 +131,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:1',
             'type' => 'Singlepost',
             'created_date' => '2026-11-20',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
             'archived' => false,
@@ -143,7 +143,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'created_date' => '2026-12-05',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
         ]);
@@ -251,7 +251,7 @@ class WorksheetContentTest extends TestCase
             'upload_date' => '2026-12-15',
             'talent_name' => 'talentName:1',
             'talent_status' => 'talent:2',
-            'creative_status' => 'creative:3',
+            'production_status' => 'creative:3',
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
             'link' => 'https://drive.google.com/file/d/result-12/view',
@@ -287,7 +287,7 @@ class WorksheetContentTest extends TestCase
         ContentEvent::factory()->create([
             'content_id' => $content->id,
             'user_id' => $this->picCreative->id,
-            'field' => 'creative_status',
+            'field' => 'production_status',
             'from_value' => 'creative:1',
             'to_value' => 'creative:3',
             'reason' => null,
@@ -306,14 +306,14 @@ class WorksheetContentTest extends TestCase
             ->assertJsonPath('data.pic.division.code_division', 'CRT')
             ->assertJsonPath('data.talent.id', 'talentName:1')
             ->assertJsonPath('data.talent_status_option.id', 'talent:2')
-            ->assertJsonPath('data.creative_status_option.id', 'creative:3')
+            ->assertJsonPath('data.production_status_option.id', 'creative:3')
             ->assertJsonPath('data.status_label', 'Status Produksi')
             ->assertJsonPath('data.link', 'https://drive.google.com/file/d/result-12/view')
             ->assertJsonPath('data.upload_date', '2026-12-15')
             ->assertJsonPath('data.sheet.concept', 'Vertikal 9:16')
             ->assertJsonCount(1, 'data.assignment_history')
             ->assertJsonCount(1, 'data.deadline_history')
-            ->assertJsonCount(1, 'data.creative_status_history')
+            ->assertJsonCount(1, 'data.production_status_history')
             ->assertJsonCount(0, 'data.published_date_history');
 
         // Archived content remains readable (200 OK).
@@ -328,16 +328,16 @@ class WorksheetContentTest extends TestCase
 
     public function test_detail_includes_published_date_history_for_corrections_and_keeps_existing_histories(): void
     {
-        $content = Content::factory()->create(['creative_status' => 'creative:6']);
+        $content = Content::factory()->create(['production_status' => 'creative:6']);
         $patch = fn (array $payload) => $this->actingAs($this->user)
-            ->patchJson(self::ENDPOINT."/{$content->id}/creative-status", $payload)
+            ->patchJson(self::ENDPOINT."/{$content->id}/production-status", $payload)
             ->assertOk();
 
         $this->travelTo(CarbonImmutable::create(2026, 12, 9, 10, 0, 0, 'Asia/Jakarta'));
-        $patch(['creative_status' => 'creative:7', 'published_date' => '2026-12-05']);
+        $patch(['production_status' => 'creative:7', 'published_date' => '2026-12-05']);
 
         $this->travelTo(CarbonImmutable::create(2026, 12, 9, 11, 0, 0, 'Asia/Jakarta'));
-        $patch(['creative_status' => 'creative:7', 'published_date' => '2026-12-09']);
+        $patch(['production_status' => 'creative:7', 'published_date' => '2026-12-09']);
 
         $this->getJson(self::ENDPOINT."/{$content->id}")
             ->assertOk()
@@ -351,7 +351,7 @@ class WorksheetContentTest extends TestCase
             ->assertJsonPath('data.published_date_history.0.at', CarbonImmutable::create(2026, 12, 9, 11, 0, 0, 'Asia/Jakarta')->toIso8601String())
             ->assertJsonPath('data.published_date_history.1.from_value', null)
             ->assertJsonPath('data.published_date_history.1.to_value', '2026-12-05')
-            ->assertJsonCount(1, 'data.creative_status_history');
+            ->assertJsonCount(1, 'data.production_status_history');
 
         $this->patchJson(self::ENDPOINT."/{$content->id}", ['title' => 'Judul Baru'])
             ->assertOk()
@@ -368,7 +368,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'type_no' => 1,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             ...$this->picPayload(),
             'talent_status' => 'talent:1',
             'priority' => 'priority:2',
@@ -395,7 +395,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:2',
             'type' => 'Carousel',
             'type_no' => 1,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             ...$this->picPayload(),
             'sheet' => [
                 'theme' => 'Infografis ringkas',
@@ -417,7 +417,7 @@ class WorksheetContentTest extends TestCase
             'app' => 'app:1',
             'type' => 'Singlepost',
             'type_no' => 1,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             ...$this->picPayload(),
             'sheet' => [
                 'reference' => 'https://example.com/ref',
@@ -460,17 +460,17 @@ class WorksheetContentTest extends TestCase
             'title' => 'Konten Gagal',
             'app' => 'app:archived',
             'type' => 'Reels',
-            'creative_status' => 'creative:archived',
+            'production_status' => 'creative:archived',
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['app', 'type', 'creative_status']);
+            ->assertJsonValidationErrors(['app', 'type', 'production_status']);
 
         $this->postJson(self::ENDPOINT, [
             'title' => 'Nomor Bentrok',
             'app' => 'app:1',
             'type' => 'Video',
             'type_no' => 7,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['type_no']);
@@ -480,7 +480,7 @@ class WorksheetContentTest extends TestCase
             'title' => 'Carousel Salah Field',
             'app' => 'app:1',
             'type' => 'Carousel',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'sheet' => ['caption_tiktok' => 'Tidak boleh di Carousel'],
         ])
             ->assertUnprocessable()
@@ -491,7 +491,7 @@ class WorksheetContentTest extends TestCase
             'title' => 'Konten Field Workflow',
             'app' => 'app:1',
             'type' => 'Video',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             ...$this->picPayload(),
             'published_date' => '2026-12-01',
             'talent_name' => 'talentName:1',
@@ -514,7 +514,7 @@ class WorksheetContentTest extends TestCase
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
             'upload_date' => '2026-12-20',
-            'creative_status' => 'creative:2',
+            'production_status' => 'creative:2',
             'sheet' => [
                 'theme' => 'Tema awal',
                 'slides' => [['id' => 'slide-1', 'label' => 'Cover', 'text' => 'Awal']],
@@ -527,7 +527,7 @@ class WorksheetContentTest extends TestCase
 
         $this->actingAs($this->user);
 
-        // Partial PATCH updates only title; notes, sheet, PIC, upload_date, creative_status stay intact.
+        // Partial PATCH updates only title; notes, sheet, PIC, upload_date, production_status stay intact.
         $this->patchJson(self::ENDPOINT."/{$content->id}", [
             'title' => 'Judul Diperbarui',
         ])
@@ -537,7 +537,7 @@ class WorksheetContentTest extends TestCase
             ->assertJsonPath('data.sheet.theme', 'Tema awal')
             ->assertJsonPath('data.pic_account_id', $this->picCreative->id)
             ->assertJsonPath('data.upload_date', '2026-12-20')
-            ->assertJsonPath('data.creative_status', 'creative:2');
+            ->assertJsonPath('data.production_status', 'creative:2');
 
         // PUT with own type_no and valid Carousel sheet succeeds.
         $this->putJson(self::ENDPOINT."/{$content->id}", [
@@ -562,7 +562,7 @@ class WorksheetContentTest extends TestCase
             'talent_name' => 'talentName:1',
             'link' => 'https://drive.google.com/file/d/abc',
             'upload_date' => '2026-12-25',
-            'creative_status' => 'creative:4',
+            'production_status' => 'creative:4',
             'talent_status' => 'talent:1',
             'sheet' => ['stages' => []],
         ])
@@ -575,7 +575,7 @@ class WorksheetContentTest extends TestCase
                 'talent_name',
                 'link',
                 'upload_date',
-                'creative_status',
+                'production_status',
                 'talent_status',
                 'sheet',
             ]);
@@ -599,7 +599,7 @@ class WorksheetContentTest extends TestCase
         // Review SAV-55 point 2: PIC is only writable through PATCH /pic, which locks it while Posted.
         $content = Content::factory()->create([
             'type' => 'Video',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'published_date' => '2026-12-05',
             'pic_account_id' => $this->picCreative->id,
             'pic_division_id' => $this->creativeDivision->id,
@@ -645,7 +645,7 @@ class WorksheetContentTest extends TestCase
         $this->assertNull(Content::find($id)->script_ready_at);
 
         // Created already past the Script stage (Execution): script_ready_at is stamped at creation (SAV-55 rule).
-        $past = $this->postJson(self::ENDPOINT, [...$base, 'creative_status' => 'creative:2'])
+        $past = $this->postJson(self::ENDPOINT, [...$base, 'production_status' => 'creative:2'])
             ->assertCreated()
             ->json('data.id');
         $this->assertNotNull(Content::find($past)->script_ready_at);
@@ -663,11 +663,11 @@ class WorksheetContentTest extends TestCase
                     'title' => 'Langsung '.$status,
                     'app' => 'app:1',
                     'type' => 'Carousel',
-                    'creative_status' => $status,
+                    'production_status' => $status,
                     ...$this->picPayload(),
                 ])
                 ->assertUnprocessable()
-                ->assertJsonValidationErrors(['creative_status']);
+                ->assertJsonValidationErrors(['production_status']);
         }
 
         $this->assertSame(0, Content::count());
@@ -702,7 +702,7 @@ class WorksheetContentTest extends TestCase
 
         $video = $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Video'])
             ->assertCreated()
-            ->assertJsonPath('data.creative_status', 'creative:1')
+            ->assertJsonPath('data.production_status', 'creative:1')
             ->assertJsonPath('data.talent_status', null)
             ->json('data');
         $this->assertArrayNotHasKey('script_status', $video);
@@ -711,7 +711,7 @@ class WorksheetContentTest extends TestCase
         // Status Talent starts empty on every type (#216).
         $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel'])
             ->assertCreated()
-            ->assertJsonPath('data.creative_status', 'creative:1')
+            ->assertJsonPath('data.production_status', 'creative:1')
             ->assertJsonPath('data.talent_status', null);
 
         // Defaults come from the master semantic, not a fixed ID.
@@ -719,11 +719,11 @@ class WorksheetContentTest extends TestCase
         Option::where('id', 'creative:2')->update(['semantic' => 'Script']);
         $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Singlepost'])
             ->assertCreated()
-            ->assertJsonPath('data.creative_status', 'creative:2');
+            ->assertJsonPath('data.production_status', 'creative:2');
 
-        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Video', 'creative_status' => 'creative:7'])
+        $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Video', 'production_status' => 'creative:7'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['creative_status']);
+            ->assertJsonValidationErrors(['production_status']);
 
         $this->postJson(self::ENDPOINT, [...$base, 'type' => 'Carousel', 'talent_status' => 'talent:2'])
             ->assertCreated()
@@ -747,7 +747,7 @@ class WorksheetContentTest extends TestCase
         ])->assertCreated()->json('data.id');
 
         $this->patchJson(self::ENDPOINT."/{$id}/talent-status", ['talent_status' => 'talent:2'])->assertOk();
-        $this->patchJson(self::ENDPOINT."/{$id}/creative-status", ['creative_status' => 'creative:2'])->assertOk();
+        $this->patchJson(self::ENDPOINT."/{$id}/production-status", ['production_status' => 'creative:2'])->assertOk();
 
         $month = $this->getJson(self::ENDPOINT.'?date_from=2000-01-01&date_to=2100-01-01&per_page=100')->assertOk();
         $row = collect($month->json('data'))->firstWhere('id', $id);
@@ -757,7 +757,7 @@ class WorksheetContentTest extends TestCase
         $this->assertNotNull($row);
         foreach ([
             'id', 'title', 'pic_account_id', 'pic_division_id', 'talent_status', 'talent_name', 'link',
-            'upload_date', 'production_start_date', 'script_due_date', 'script_late', 'creative_status',
+            'upload_date', 'production_start_date', 'script_due_date', 'script_late', 'production_status',
         ] as $field) {
             $this->assertSame($detail[$field], $row[$field], "list vs detail: {$field}");
             $this->assertSame($detail[$field], $workflow[$field], "detail vs workflow: {$field}");
@@ -875,7 +875,7 @@ class WorksheetContentTest extends TestCase
         $make = fn (string $title, ?string $uploadDate, string $status, array $extra = []) => Content::factory()->create([
             'title' => $title,
             'upload_date' => $uploadDate,
-            'creative_status' => $status,
+            'production_status' => $status,
             'created_date' => '2026-12-01',
             ...$extra,
         ]);

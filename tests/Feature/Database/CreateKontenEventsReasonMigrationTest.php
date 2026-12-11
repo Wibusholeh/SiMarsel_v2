@@ -61,9 +61,11 @@ class CreateKontenEventsReasonMigrationTest extends TestCase
             'upload_date' => null,
             'talent_status' => 'talent:1',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'marketing_user_id' => $actor->id,
+            'pic_account_id' => $actor->id,
+            'pic_division_id' => $actor->division_id,
             'archived' => false,
             'revision' => 1,
         ]);
@@ -71,7 +73,7 @@ class CreateKontenEventsReasonMigrationTest extends TestCase
         DB::table('events')->insert([
             'content_id' => $contentId,
             'user_id' => $actor->id,
-            'field' => 'creative_status',
+            'field' => 'production_status',
             'from_value' => 'creative:1',
             'to_value' => 'creative:2',
             'reason' => null,
@@ -87,7 +89,7 @@ class CreateKontenEventsReasonMigrationTest extends TestCase
 
         $this->assertTrue(Schema::hasColumn('events', 'reason'));
         $row = DB::table('events')->where('content_id', $contentId)->first();
-        $this->assertSame('creative_status', $row->field);
+        $this->assertSame('production_status', $row->field);
         $this->assertNull($row->reason);
     }
 }

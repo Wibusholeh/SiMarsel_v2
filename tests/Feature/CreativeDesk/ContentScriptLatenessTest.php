@@ -250,14 +250,34 @@ class ContentScriptLatenessTest extends TestCase
 
     public function test_drop_script_qc_migration_backfills_script_ready_at_from_first_status_change(): void
     {
-        $migration = require database_path('migrations/2026_12_10_100000_drop_script_qc_status_and_rename_shooting_to_execution.php');
+        $statusMigration = require database_path('migrations/2026_12_10_100000_drop_script_qc_status_and_rename_shooting_to_execution.php');
+        $renameMigration = require database_path('migrations/2026_12_10_110000_rename_creative_status_to_production_status_on_contents_table.php');
+        // The script/QC drop migration predates the production_status rename, so it runs against the creative_status column.
+        $migration = new class($statusMigration, $renameMigration)
+        {
+            public function __construct(private object $status, private object $rename) {}
+
+            public function up(): void
+            {
+                $this->rename->down();
+                $this->status->up();
+                $this->rename->up();
+            }
+
+            public function down(): void
+            {
+                $this->rename->down();
+                $this->status->down();
+                $this->rename->up();
+            }
+        };
         $actor = $this->actor;
 
-        $moved = Content::factory()->create(['creative_status' => 'creative:3', 'script_ready_at' => null]);
+        $moved = Content::factory()->create(['production_status' => 'creative:3', 'script_ready_at' => null]);
         ContentEvent::create([
             'content_id' => $moved->id,
             'user_id' => $actor->id,
-            'field' => 'creative_status',
+            'field' => 'production_status',
             'from_value' => 'creative:1',
             'to_value' => 'creative:2',
             'reason' => null,
@@ -266,14 +286,14 @@ class ContentScriptLatenessTest extends TestCase
         ContentEvent::create([
             'content_id' => $moved->id,
             'user_id' => $actor->id,
-            'field' => 'creative_status',
+            'field' => 'production_status',
             'from_value' => 'creative:2',
             'to_value' => 'creative:3',
             'reason' => null,
             'at' => '2026-12-03 09:00:00',
         ]);
-        $stillScript = Content::factory()->create(['creative_status' => 'creative:1', 'script_ready_at' => null]);
-        $noHistory = Content::factory()->create(['creative_status' => 'creative:3', 'script_ready_at' => null]);
+        $stillScript = Content::factory()->create(['production_status' => 'creative:1', 'script_ready_at' => null]);
+        $noHistory = Content::factory()->create(['production_status' => 'creative:3', 'script_ready_at' => null]);
 
         $migration->up();
 
@@ -295,8 +315,10 @@ class ContentScriptLatenessTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'created_date' => '2026-12-01',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
+            'pic_account_id' => $this->actor->id,
+            'pic_division_id' => $this->actor->division_id,
             'archived' => false,
             'revision' => 1,
             'created_at' => now(),

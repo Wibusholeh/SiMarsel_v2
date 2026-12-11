@@ -85,13 +85,13 @@ class CreativeDeskDashboardDataValidator
             'upload_date' => true,
             'talent_status' => true,
             'talent_name' => true,
-            'creative_status' => false,
+            'production_status' => false,
             'priority' => false,
             'link' => true,
             'notes' => true,
             'sheet' => true,
             'marketing_user_id' => true,
-            'pic_account_id' => true,
+            'pic_account_id' => false,
             'script_ready_at' => true,
             'talent_done_at' => true,
             'production_done_at' => true,
@@ -146,7 +146,7 @@ class CreativeDeskDashboardDataValidator
             [['created_date'], false],
             [['app', 'type', 'archived'], false],
             [['pic_account_id', 'archived'], false],
-            [['creative_status', 'archived'], false],
+            [['production_status', 'archived'], false],
         ],
         'kpis' => [
             [['user_id', 'kpi_type', 'app', 'type', 'work_date'], true],
@@ -175,7 +175,7 @@ class CreativeDeskDashboardDataValidator
             'app' => ['options', 'id', ['restrict', 'no action']],
             'talent_status' => ['options', 'id', ['restrict', 'no action']],
             'talent_name' => ['options', 'id', ['restrict', 'no action']],
-            'creative_status' => ['options', 'id', ['restrict', 'no action']],
+            'production_status' => ['options', 'id', ['restrict', 'no action']],
             'marketing_user_id' => ['accounts', 'id', ['restrict', 'no action']],
             'pic_account_id' => ['accounts', 'id', ['restrict', 'no action']],
             'published_by' => ['accounts', 'id', ['restrict', 'no action']],
@@ -198,7 +198,7 @@ class CreativeDeskDashboardDataValidator
         'app' => ['key' => 'app', 'nullable' => false],
         'talent_status' => ['key' => 'talent', 'nullable' => true],
         'talent_name' => ['key' => 'talentName', 'nullable' => true],
-        'creative_status' => ['key' => 'creative', 'nullable' => false],
+        'production_status' => ['key' => 'creative', 'nullable' => false],
         'priority' => ['key' => 'priority', 'nullable' => false],
     ];
 
@@ -328,7 +328,7 @@ class CreativeDeskDashboardDataValidator
             'columns',
             $check,
             self::PASS,
-            '7 tabel selaras kolom dan nullability (termasuk contents.pic_account_id dan contents.upload_date nullable)',
+            '7 tabel selaras kolom dan nullability (termasuk contents.pic_account_id wajib dan contents.upload_date nullable)',
         );
     }
 
@@ -891,7 +891,7 @@ class CreativeDeskDashboardDataValidator
     {
         $check = 'Audit nilai nullable berdampak pada Dashboard';
 
-        if (! $this->hasColumns($schema, 'contents', ['upload_date', 'pic_account_id'])
+        if (! $this->hasColumns($schema, 'contents', ['upload_date'])
             || ! $this->hasColumns($schema, 'calendar_plans', ['amount'])
             || ! $this->hasColumns($schema, 'events', ['user_id'])) {
             return $this->result('nullable_impact', $check, self::SKIP, 'Tabel atau kolom contents/calendar_plans/events belum lengkap');
@@ -899,7 +899,6 @@ class CreativeDeskDashboardDataValidator
 
         $counts = [
             'contents.upload_date' => $db->table('contents')->whereNull('upload_date')->count(),
-            'contents.pic_account_id' => $db->table('contents')->whereNull('pic_account_id')->count(),
             'calendar_plans.amount' => $db->table('calendar_plans')->whereNull('amount')->count(),
             'events.user_id' => $db->table('events')->whereNull('user_id')->count(),
         ];
@@ -915,7 +914,7 @@ class CreativeDeskDashboardDataValidator
             'nullable_impact',
             $check,
             self::WARN,
-            "Nilai NULL ditemukan ({$parts}); tangani eksplisit pada filter deadline, PIC Produksi, target, dan aktor",
+            "Nilai NULL ditemukan ({$parts}); tangani eksplisit pada filter deadline, target, dan aktor",
         );
     }
 

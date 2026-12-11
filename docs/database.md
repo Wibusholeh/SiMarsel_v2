@@ -61,7 +61,7 @@ php artisan migrate --seed
 | `transaction_promo_codes.transaction_id` → `transactions.id` | Ya | Penggunaan kode **ikut terhapus** |
 | `transaction_promo_codes.promo_code_id` → `promo_codes.id` | Tidak | **Ditolak** selama kode promo sudah dipakai transaksi |
 | `transaction_promo_codes.funnel_id_snapshot`, `.source_id_snapshot` | Tidak | Menjadi **NULL**, nama snapshot tetap tersimpan |
-| `contents.app`, `.talent_status`, `.talent_name`, `.creative_status` → `options.id` | Sebagian wajib | **Ditolak** (`RESTRICT`) selama opsi dipakai konten; gunakan `options.archived` untuk pengarsipan |
+| `contents.app`, `.talent_status`, `.talent_name`, `.production_status` → `options.id` | Sebagian wajib | **Ditolak** (`RESTRICT`) selama opsi dipakai konten; gunakan `options.archived` untuk pengarsipan |
 | `contents.marketing_user_id`, `.pic_account_id`, `.published_by` -> `accounts.id` | Tidak | **Ditolak** (`RESTRICT`) selama akun dirujuk konten; gunakan `accounts.is_active = false` |
 | `events.content_id` → `contents.id`, `events.user_id` → `accounts.id` | `content_id` ya | **Ditolak** (`RESTRICT`) agar History tidak terhapus permanen secara diam-diam |
 | `kpis.user_id`, `user_apps.user_id`, `footage.uploaded_by` → `accounts.id` | Sebagian wajib | **Ditolak** (`RESTRICT`) selama akun masih memiliki data |

@@ -23,9 +23,9 @@ class ContentPolicy
     public const MARKETING_LOCKED_CURRENT_SEMANTICS = ['Ready', 'Posted'];
 
     /**
-     * Determine whether the actor may change Status Produksi (creative_status) or correct published_date.
+     * Determine whether the actor may change Status Produksi (production_status) or correct published_date.
      */
-    public function changeCreativeStatus(Account $actor, ?string $currentSemantic, ?string $targetSemantic): Response
+    public function changeProductionStatus(Account $actor, ?string $currentSemantic, ?string $targetSemantic): Response
     {
         $actor->loadMissing(['role', 'division']);
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\CreativeDesk\ContentWorkflowController;
 use App\Http\Controllers\CreativeDesk\CreativeDeskDashboardDeadlineController;
 use App\Http\Controllers\CreativeDesk\CreativeDeskDashboardFilterController;
 use App\Http\Controllers\CreativeDesk\CreativeDeskDashboardKpiController;
+use App\Http\Controllers\CreativeDesk\CreativeDeskDashboardPicContributionController;
 use App\Http\Controllers\CreativeDesk\CreativeDeskDashboardProductionQueueController;
 use App\Http\Controllers\CreativeDesk\CreativeDeskTargetController;
 use App\Http\Controllers\CreativeDesk\WorksheetContentController;
@@ -161,6 +162,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/kpi', CreativeDeskDashboardKpiController::class)->name('kpi');
         Route::get('/deadlines', CreativeDeskDashboardDeadlineController::class)->name('deadlines');
         Route::get('/production-queue', CreativeDeskDashboardProductionQueueController::class)->name('production-queue');
+        Route::get('/pic-contributions', CreativeDeskDashboardPicContributionController::class)->name('pic-contributions');
     });
 
     Route::prefix('creative-desk')->name('api.creative-desk.')->group(function () {
@@ -191,9 +193,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('/contents/{content}/deadline', [ContentWorkflowController::class, 'updateDeadline'])
             ->whereNumber('content')
             ->name('contents.deadline.update');
-        Route::patch('/contents/{content}/creative-status', [ContentWorkflowController::class, 'updateCreativeStatus'])
+        Route::patch('/contents/{content}/production-status', [ContentWorkflowController::class, 'updateProductionStatus'])
             ->whereNumber('content')
-            ->name('contents.creative-status.update');
+            ->name('contents.production-status.update');
         Route::patch('/contents/{content}/talent-status', [ContentWorkflowController::class, 'updateTalentStatus'])
             ->whereNumber('content')
             ->name('contents.talent-status.update');

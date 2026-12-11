@@ -2,8 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Models\Account;
 use App\Models\Content;
+use App\Models\Division;
 use App\Models\Option;
+use App\Models\Role;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -29,7 +32,7 @@ class ContentFactory extends Factory
             'production_start_date' => null,
             'talent_status' => null,
             'talent_name' => null,
-            'creative_status' => fn () => Option::firstOrCreate(
+            'production_status' => fn () => Option::firstOrCreate(
                 ['id' => 'creative:1'],
                 ['key' => 'creative', 'label' => 'Script', 'semantic' => 'Script', 'sort' => 0, 'archived' => false],
             )->id,
@@ -38,8 +41,21 @@ class ContentFactory extends Factory
             'notes' => null,
             'sheet' => null,
             'marketing_user_id' => null,
-            'pic_account_id' => null,
-            'pic_division_id' => null,
+            // Own division so factory rows never collide with divisions a test seeds; pass PIC explicitly when it matters.
+            'pic_division_id' => fn () => Division::firstOrCreate(
+                ['code_division' => 'FACTORY'],
+                ['name' => 'Factory PIC'],
+            )->id,
+            'pic_account_id' => fn (array $attributes) => Account::firstOrCreate(
+                ['username' => 'factory-pic'],
+                [
+                    'role_id' => Role::firstOrCreate(['code_role' => Role::EMPLOYEE], ['name' => 'Staff'])->id,
+                    'division_id' => $attributes['pic_division_id'],
+                    'fullname' => 'PIC Produksi Factory',
+                    'password' => 'password',
+                    'is_active' => true,
+                ],
+            )->id,
             'script_ready_at' => null,
             'talent_done_at' => null,
             'production_done_at' => null,

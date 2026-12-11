@@ -114,13 +114,10 @@ class ContentPicAssignmentTest extends TestCase
             ->assertExactJson(['data' => []]);
     }
 
-    public function test_assign_and_reassign_pic_records_event_history_without_changing_creative_status(): void
+    public function test_assign_and_reassign_pic_records_event_history_without_changing_production_status(): void
     {
-        $content = Content::factory()->create([
-            'creative_status' => 'creative:1',
-            'pic_division_id' => null,
-            'pic_account_id' => null,
-        ]);
+        $content = Content::factory()->create(['production_status' => 'creative:1']);
+        $initialPicId = (string) $content->pic_account_id;
 
         // (a) Creative division + Creative account -> 200, both saved, pic_account_id event written.
         $firstResponse = $this->actingAs($this->actor)
@@ -136,11 +133,11 @@ class ContentPicAssignmentTest extends TestCase
             ->assertJsonPath('data.pic_account_id', $this->creativePic->id)
             ->assertJsonPath('data.pic.fullname', 'Dimas Creative')
             ->assertJsonPath('data.pic.division.name', 'Creative')
-            ->assertJsonPath('data.creative_status', 'creative:1')
+            ->assertJsonPath('data.production_status', 'creative:1')
             ->assertJsonPath('data.status_label', 'Status Produksi')
             ->assertJsonCount(1, 'data.assignment_history')
             ->assertJsonPath('data.assignment_history.0.field', 'pic_account_id')
-            ->assertJsonPath('data.assignment_history.0.from_value', null)
+            ->assertJsonPath('data.assignment_history.0.from_value', $initialPicId)
             ->assertJsonPath('data.assignment_history.0.to_value', (string) $this->creativePic->id)
             ->assertJsonPath('data.assignment_history.0.user_id', $this->actor->id);
 
@@ -166,11 +163,11 @@ class ContentPicAssignmentTest extends TestCase
             ->assertJsonPath('data.pic_account_id', $this->marketingPic->id)
             ->assertJsonPath('data.pic.fullname', 'Nadia Marketing')
             ->assertJsonPath('data.pic.division.name', 'Marketing')
-            ->assertJsonPath('data.creative_status', 'creative:1')
+            ->assertJsonPath('data.production_status', 'creative:1')
             ->assertJsonCount(2, 'data.assignment_history')
             ->assertJsonPath('data.assignment_history.0.from_value', (string) $this->creativePic->id)
             ->assertJsonPath('data.assignment_history.0.to_value', (string) $this->marketingPic->id)
-            ->assertJsonPath('data.assignment_history.1.from_value', null)
+            ->assertJsonPath('data.assignment_history.1.from_value', $initialPicId)
             ->assertJsonPath('data.assignment_history.1.to_value', (string) $this->creativePic->id);
 
         $this->assertSame(
@@ -223,63 +220,35 @@ class ContentPicAssignmentTest extends TestCase
         $this->assertSame(0, ContentEvent::query()->where('content_id', $content->id)->count());
     }
 
-    public function test_unassign_pic_on_active_content_records_history_and_shows_belum_ada_pic(): void
+    public function test_unassign_pic_is_rejected_because_pic_and_division_are_required(): void
     {
         $content = Content::factory()->create([
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePic->id,
-            'creative_status' => 'creative:1',
-            'archived' => false,
         ]);
 
-        // (f) Full unassign: both pic_division_id and pic_account_id set explicitly to JSON null -> 200.
-        $response = $this->actingAs($this->actor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/pic", [
-                'pic_division_id' => null,
-                'pic_account_id' => null,
+        foreach ([
+            ['pic_division_id' => null, 'pic_account_id' => null],
+            ['pic_division_id' => $this->creativeDivision->id, 'pic_account_id' => null],
+            ['pic_division_id' => null, 'pic_account_id' => $this->creativePic->id],
+            [],
+        ] as $payload) {
+            $this->actingAs($this->actor)
+                ->patchJson("/api/creative-desk/contents/{$content->id}/pic", $payload)
+                ->assertUnprocessable();
+        }
+
+        $this->actingAs($this->actor)
+            ->patchJson("/api/creative-desk/contents/{$content->id}/pic", ['pic_division_id' => null, 'pic_account_id' => null])
+            ->assertJsonValidationErrors([
+                'pic_division_id' => 'Divisi PIC wajib dipilih.',
+                'pic_account_id' => 'PIC Produksi wajib dipilih.',
             ]);
 
-        $response->assertOk()
-            ->assertJsonPath('data.archived', false)
-            ->assertJsonPath('data.pic_division_id', null)
-            ->assertJsonPath('data.pic_division', null)
-            ->assertJsonPath('data.pic_account_id', null)
-            ->assertJsonPath('data.pic', null)
-            ->assertJsonPath('data.pic_label', 'Belum ada PIC Produksi')
-            ->assertJsonPath('data.creative_status', 'creative:1')
-            ->assertJsonCount(1, 'data.assignment_history')
-            ->assertJsonPath('data.assignment_history.0.from_value', (string) $this->creativePic->id)
-            ->assertJsonPath('data.assignment_history.0.to_value', null)
-            ->assertJsonPath('data.assignment_history.0.user_id', $this->actor->id);
-
-        // Sending null again when already unassigned is idempotent (no duplicate event).
-        $this->actingAs($this->actor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/pic", [
-                'pic_division_id' => null,
-                'pic_account_id' => null,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.pic_label', 'Belum ada PIC Produksi')
-            ->assertJsonCount(1, 'data.assignment_history');
-
-        $this->assertSame(
-            1,
-            ContentEvent::query()->where('content_id', $content->id)->where('field', 'pic_account_id')->count(),
-        );
-
-        // GET /workflow after unassign shows Belum ada PIC Produksi and keeps unassign history.
-        $this->actingAs($this->actor)
-            ->getJson("/api/creative-desk/contents/{$content->id}/workflow")
-            ->assertOk()
-            ->assertJsonPath('data.archived', false)
-            ->assertJsonPath('data.pic_division_id', null)
-            ->assertJsonPath('data.pic_division', null)
-            ->assertJsonPath('data.pic_account_id', null)
-            ->assertJsonPath('data.pic', null)
-            ->assertJsonPath('data.pic_label', 'Belum ada PIC Produksi')
-            ->assertJsonCount(1, 'data.assignment_history')
-            ->assertJsonPath('data.assignment_history.0.from_value', (string) $this->creativePic->id)
-            ->assertJsonPath('data.assignment_history.0.to_value', null);
+        $fresh = $content->fresh();
+        $this->assertSame($this->creativeDivision->id, $fresh->pic_division_id);
+        $this->assertSame($this->creativePic->id, $fresh->pic_account_id);
+        $this->assertSame(0, ContentEvent::where('content_id', $content->id)->count());
     }
 
     public function test_archived_content_is_read_only_for_pic_talent_and_result_link(): void
@@ -292,7 +261,7 @@ class ContentPicAssignmentTest extends TestCase
             'talent_name' => 'talentName:1',
             'link' => $initialLink,
             'link_at' => $initialLinkAt,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
         ]);
 
         // Reading archived content workflow remains allowed.
@@ -309,7 +278,6 @@ class ContentPicAssignmentTest extends TestCase
 
         $mutations = [
             ['pic', ['pic_division_id' => $this->marketingDivision->id, 'pic_account_id' => $this->marketingPic->id]],
-            ['pic', ['pic_division_id' => null, 'pic_account_id' => null]],
             ['talent', ['talent_name' => 'talentName:2']],
             ['result-link', ['link' => 'https://drive.google.com/file/d/archived-v2']],
         ];
@@ -328,7 +296,7 @@ class ContentPicAssignmentTest extends TestCase
         $this->assertSame('talentName:1', $fresh->talent_name);
         $this->assertSame($initialLink, $fresh->link);
         $this->assertSame($initialLinkAt->toDateTimeString(), $fresh->link_at->toDateTimeString());
-        $this->assertSame('creative:1', $fresh->creative_status);
+        $this->assertSame('creative:1', $fresh->production_status);
         $this->assertSame(0, ContentEvent::query()->where('content_id', $content->id)->count());
     }
 
@@ -353,10 +321,9 @@ class ContentPicAssignmentTest extends TestCase
             ->assertJsonPath('data.link', 'https://drive.google.com/file/d/historical');
     }
 
-    public function test_workflow_detail_handles_empty_pic_talent_link_and_history(): void
+    public function test_workflow_detail_handles_empty_talent_link_and_history(): void
     {
         $content = Content::factory()->create([
-            'pic_account_id' => null,
             'talent_name' => null,
             'link' => null,
             'link_at' => null,
@@ -366,9 +333,6 @@ class ContentPicAssignmentTest extends TestCase
             ->getJson("/api/creative-desk/contents/{$content->id}/workflow")
             ->assertOk()
             ->assertJsonPath('data.archived', false)
-            ->assertJsonPath('data.pic_account_id', null)
-            ->assertJsonPath('data.pic_label', 'Belum ada PIC Produksi')
-            ->assertJsonPath('data.pic', null)
             ->assertJsonPath('data.talent_name', null)
             ->assertJsonPath('data.talent', null)
             ->assertJsonPath('data.link', null)
@@ -386,11 +350,11 @@ class ContentPicAssignmentTest extends TestCase
 
         $content = Content::factory()->create([
             'pic_account_id' => $this->creativePic->id,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'talent_name' => null,
         ]);
 
-        // Valid talent option succeeds without touching pic or creative_status.
+        // Valid talent option succeeds without touching pic or production_status.
         $this->actingAs($this->actor)
             ->patchJson("/api/creative-desk/contents/{$content->id}/talent", [
                 'talent_name' => 'talentName:1',
@@ -399,7 +363,7 @@ class ContentPicAssignmentTest extends TestCase
             ->assertJsonPath('data.talent_name', 'talentName:1')
             ->assertJsonPath('data.talent.label', 'Talent 1')
             ->assertJsonPath('data.pic_account_id', $this->creativePic->id)
-            ->assertJsonPath('data.creative_status', 'creative:1');
+            ->assertJsonPath('data.production_status', 'creative:1');
 
         // Clearing talent to null is allowed.
         $this->actingAs($this->actor)
@@ -431,7 +395,7 @@ class ContentPicAssignmentTest extends TestCase
             'type' => 'Video',
             'upload_date' => '2026-12-10',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $this->creativePic->id,
             'notes' => 'Catatan awal',
             'sheet' => $initialSheet,
@@ -446,7 +410,7 @@ class ContentPicAssignmentTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.link', 'https://drive.google.com/file/d/result-v1/view')
-            ->assertJsonPath('data.creative_status', 'creative:1')
+            ->assertJsonPath('data.production_status', 'creative:1')
             ->assertJsonPath('data.pic_account_id', $this->creativePic->id);
 
         $this->assertNotNull($response->json('data.link_at'));
@@ -457,7 +421,7 @@ class ContentPicAssignmentTest extends TestCase
         $this->assertSame('Video', $fresh->type);
         $this->assertSame('2026-12-10', $fresh->upload_date->toDateString());
         $this->assertSame('talentName:1', $fresh->talent_name);
-        $this->assertSame('creative:1', $fresh->creative_status);
+        $this->assertSame('creative:1', $fresh->production_status);
         $this->assertSame($this->creativePic->id, $fresh->pic_account_id);
         $this->assertSame('Catatan awal', $fresh->notes);
         $this->assertSame($initialSheet, $fresh->sheet);
@@ -514,21 +478,21 @@ class ContentPicAssignmentTest extends TestCase
 
     public function test_assign_pic_reads_previous_value_from_locked_database_row_not_stale_model(): void
     {
-        $content = Content::factory()->create(['pic_account_id' => null]);
+        $content = Content::factory()->create();
         $staleModel = Content::findOrFail($content->id);
 
         // Concurrent DB update happens after route binding loaded $staleModel.
         DB::table('contents')
             ->where('id', $content->id)
-            ->update(['pic_account_id' => $this->creativePic->id]);
+            ->update(['pic_account_id' => $this->creativePic->id, 'pic_division_id' => $this->creativeDivision->id]);
 
         $service = app(ContentWorkflowService::class);
 
-        // Passing the same division + ID already stored in DB must be a no-op despite staleModel holding null.
-        $service->assignPic($staleModel, null, $this->creativePic->id, $this->actor);
+        // Passing the same division + ID already stored in DB must be a no-op despite staleModel holding the old PIC.
+        $service->assignPic($staleModel, $this->creativeDivision->id, $this->creativePic->id, $this->actor);
         $this->assertSame(0, ContentEvent::query()->where('content_id', $content->id)->count());
 
-        // Passing a new ID must log from_value from the locked DB row, not staleModel's null.
+        // Passing a new ID must log from_value from the locked DB row, not staleModel's old PIC.
         $service->assignPic($staleModel, $this->marketingDivision->id, $this->marketingPic->id, $this->actor);
 
         $event = ContentEvent::query()
@@ -559,9 +523,10 @@ class ContentPicAssignmentTest extends TestCase
             'upload_date' => null,
             'talent_status' => null,
             'talent_name' => null,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'editor_account_id' => $this->creativePic->id,
+            'pic_division_id' => $this->creativeDivision->id,
             'archived' => false,
             'revision' => 1,
             'created_at' => now(),
@@ -645,13 +610,13 @@ class ContentPicAssignmentTest extends TestCase
                 'pic_account_id' => $this->creativePic->id,
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['pic_division_id' => 'Divisi PIC wajib dipilih saat menugaskan PIC Produksi.']);
+            ->assertJsonValidationErrors(['pic_division_id' => 'Divisi PIC wajib dipilih.']);
 
         // (d) Ineligible division (Finance) -> 422.
         $this->actingAs($this->actor)
             ->patchJson("/api/creative-desk/contents/{$content->id}/pic", [
                 'pic_division_id' => $this->financeDivision->id,
-                'pic_account_id' => null,
+                'pic_account_id' => $this->financeAccount->id,
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['pic_division_id' => 'Divisi PIC harus berasal dari divisi Marketing atau Creative.']);
@@ -662,73 +627,34 @@ class ContentPicAssignmentTest extends TestCase
         $this->assertSame(0, ContentEvent::where('content_id', $content->id)->count());
     }
 
-    public function test_pic_division_only_assignment_and_present_explicit_null_rules(): void
+    public function test_pic_payload_rejects_blank_and_form_encoded_empty_values(): void
     {
-        // (e) Division filled + pic_account_id null -> 200, saves division, keeps account null, writes 0 events.
-        $unassigned = Content::factory()->create([
-            'pic_division_id' => null,
-            'pic_account_id' => null,
+        $content = Content::factory()->create([
+            'pic_division_id' => $this->creativeDivision->id,
+            'pic_account_id' => $this->creativePic->id,
         ]);
 
-        $this->actingAs($this->actor)
-            ->patchJson("/api/creative-desk/contents/{$unassigned->id}/pic", [
-                'pic_division_id' => $this->creativeDivision->id,
-                'pic_account_id' => null,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.pic_division_id', $this->creativeDivision->id)
-            ->assertJsonPath('data.pic_division.code_division', 'CRT')
-            ->assertJsonPath('data.pic_division.name', 'Creative')
-            ->assertJsonPath('data.pic_account_id', null)
-            ->assertJsonPath('data.pic', null)
-            ->assertJsonPath('data.pic_label', 'Belum ada PIC Produksi')
-            ->assertJsonCount(0, 'data.assignment_history');
-
-        $this->assertSame($this->creativeDivision->id, $unassigned->fresh()->pic_division_id);
-        $this->assertNull($unassigned->fresh()->pic_account_id);
-        $this->assertSame(0, ContentEvent::where('content_id', $unassigned->id)->count());
-
-        // Switching pic_division_id from Creative -> Marketing while pic_account_id stays null also writes 0 events.
-        $this->actingAs($this->actor)
-            ->patchJson("/api/creative-desk/contents/{$unassigned->id}/pic", [
-                'pic_division_id' => $this->marketingDivision->id,
-                'pic_account_id' => null,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.pic_division_id', $this->marketingDivision->id)
-            ->assertJsonCount(0, 'data.assignment_history');
-
-        // (g) Missing pic_division_id, empty string, whitespace, or form-encoded null are rejected 422.
         foreach ([
-            ['pic_account_id' => null],
-            ['pic_division_id' => '', 'pic_account_id' => null],
-            ['pic_division_id' => '   ', 'pic_account_id' => null],
+            ['pic_account_id' => $this->creativePic->id],
+            ['pic_division_id' => '', 'pic_account_id' => $this->creativePic->id],
+            ['pic_division_id' => '   ', 'pic_account_id' => $this->creativePic->id],
         ] as $invalidPayload) {
             $this->actingAs($this->actor)
-                ->patchJson("/api/creative-desk/contents/{$unassigned->id}/pic", $invalidPayload)
+                ->patchJson("/api/creative-desk/contents/{$content->id}/pic", $invalidPayload)
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors(['pic_division_id']);
         }
 
         $this->actingAs($this->actor)
             ->withHeaders(['Accept' => 'application/json'])
-            ->patch("/api/creative-desk/contents/{$unassigned->id}/pic", [
+            ->patch("/api/creative-desk/contents/{$content->id}/pic", [
                 'pic_division_id' => '',
                 'pic_account_id' => '',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['pic_division_id', 'pic_account_id']);
 
-        // (f) Explicit JSON null on both succeeds with 200.
-        $this->actingAs($this->actor)
-            ->patchJson("/api/creative-desk/contents/{$unassigned->id}/pic", [
-                'pic_division_id' => null,
-                'pic_account_id' => null,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.pic_division_id', null)
-            ->assertJsonPath('data.pic_division', null)
-            ->assertJsonPath('data.pic_account_id', null);
+        $this->assertSame(0, ContentEvent::where('content_id', $content->id)->count());
     }
 
     public function test_pic_candidates_filters_by_optional_division_id_and_rejects_ineligible_division(): void
@@ -780,7 +706,7 @@ class ContentPicAssignmentTest extends TestCase
             'upload_date' => null,
             'talent_status' => null,
             'talent_name' => null,
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'pic_account_id' => $this->creativePic->id,
             'archived' => false,
@@ -797,10 +723,10 @@ class ContentPicAssignmentTest extends TestCase
 
     public function test_workflow_resource_exposes_pic_division_id_and_pic_division(): void
     {
-        // (l) ContentWorkflowResource exposes populated and null pic_division_id / pic_division.
+        // (l) ContentWorkflowResource exposes pic_division_id / pic_division.
         $withDivision = Content::factory()->create([
             'pic_division_id' => $this->marketingDivision->id,
-            'pic_account_id' => null,
+            'pic_account_id' => $this->marketingPic->id,
         ]);
 
         $this->actingAs($this->actor)
@@ -812,18 +738,7 @@ class ContentPicAssignmentTest extends TestCase
                 'code_division' => 'MKT',
                 'name' => 'Marketing',
             ])
-            ->assertJsonPath('data.pic_account_id', null);
-
-        $withoutDivision = Content::factory()->create([
-            'pic_division_id' => null,
-            'pic_account_id' => null,
-        ]);
-
-        $this->actingAs($this->actor)
-            ->getJson("/api/creative-desk/contents/{$withoutDivision->id}/workflow")
-            ->assertOk()
-            ->assertJsonPath('data.pic_division_id', null)
-            ->assertJsonPath('data.pic_division', null);
+            ->assertJsonPath('data.pic_account_id', $this->marketingPic->id);
     }
 
     public function test_update_result_link_reads_previous_value_from_locked_database_row_not_stale_model(): void
@@ -866,7 +781,7 @@ class ContentPicAssignmentTest extends TestCase
         $this->actingAs($this->actor)
             ->patchJson("/api/creative-desk/contents/{$content->id}/pic", [
                 'pic_division_id' => $opsNamedCreative->id,
-                'pic_account_id' => null,
+                'pic_account_id' => $this->creativePic->id,
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['pic_division_id']);

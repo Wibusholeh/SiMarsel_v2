@@ -513,7 +513,7 @@ class CreativeDeskTargetManagementTest extends TestCase
             'type' => 'Video',
             'upload_date' => '2026-11-30',
             'published_date' => '2026-12-04',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->creativeStaff->id,
             'pic_division_id' => $this->creativeDivision->id,
         ]);
@@ -592,7 +592,7 @@ class CreativeDeskTargetManagementTest extends TestCase
                 'app' => 'app:1',
                 'type' => 'Video',
                 'upload_date' => '2026-12-10',
-                'creative_status' => 'creative:7',
+                'production_status' => 'creative:7',
                 'pic_account_id' => $this->creativeStaff->id,
                 'pic_division_id' => $this->creativeDivision->id,
                 'archived' => $archived,
@@ -604,7 +604,7 @@ class CreativeDeskTargetManagementTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-12',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->marketingStaff->id,
             'pic_division_id' => $this->marketingDivision->id,
         ]);
@@ -612,7 +612,7 @@ class CreativeDeskTargetManagementTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-12',
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
             'pic_account_id' => $this->marketingStaff->id,
             'pic_division_id' => $this->marketingDivision->id,
         ]);
@@ -696,7 +696,7 @@ class CreativeDeskTargetManagementTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->creativeStaff->id,
             'pic_division_id' => $this->creativeDivision->id,
         ]);

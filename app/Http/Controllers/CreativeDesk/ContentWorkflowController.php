@@ -4,9 +4,9 @@ namespace App\Http\Controllers\CreativeDesk;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CreativeDesk\PicCandidatesRequest;
-use App\Http\Requests\CreativeDesk\UpdateContentCreativeStatusRequest;
 use App\Http\Requests\CreativeDesk\UpdateContentDeadlineRequest;
 use App\Http\Requests\CreativeDesk\UpdateContentPicRequest;
+use App\Http\Requests\CreativeDesk\UpdateContentProductionStatusRequest;
 use App\Http\Requests\CreativeDesk\UpdateContentResultLinkRequest;
 use App\Http\Requests\CreativeDesk\UpdateContentTalentRequest;
 use App\Http\Requests\CreativeDesk\UpdateContentTalentStatusRequest;
@@ -38,13 +38,10 @@ class ContentWorkflowController extends Controller
 
     public function updatePic(UpdateContentPicRequest $request, Content $content): ContentWorkflowResource
     {
-        $picDivisionId = $request->validated('pic_division_id');
-        $picAccountId = $request->validated('pic_account_id');
-
         $updated = $this->workflowService->assignPic(
             $content,
-            $picDivisionId === null ? null : (int) $picDivisionId,
-            $picAccountId === null ? null : (int) $picAccountId,
+            (int) $request->validated('pic_division_id'),
+            (int) $request->validated('pic_account_id'),
             $request->user(),
         );
 
@@ -84,11 +81,11 @@ class ContentWorkflowController extends Controller
         return ContentWorkflowResource::make($updated);
     }
 
-    public function updateCreativeStatus(UpdateContentCreativeStatusRequest $request, Content $content): ContentWorkflowResource
+    public function updateProductionStatus(UpdateContentProductionStatusRequest $request, Content $content): ContentWorkflowResource
     {
-        $updated = $this->workflowService->updateCreativeStatus(
+        $updated = $this->workflowService->updateProductionStatus(
             $content,
-            $request->validated('creative_status'),
+            $request->validated('production_status'),
             $request->user(),
             $request->validated('published_date'),
         );

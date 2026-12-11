@@ -227,7 +227,7 @@ class ContentDeadlineTest extends TestCase
             'created_date' => '2026-12-01',
             'upload_date' => '2026-12-10',
             'published_date' => '2026-12-20',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $this->actor->id,
             'talent_name' => 'talentName:1',
             'link' => 'https://drive.google.com/file/d/existing',
@@ -264,7 +264,7 @@ class ContentDeadlineTest extends TestCase
         $this->assertSame('2026-12-01', $fresh->created_date->toDateString());
         $this->assertSame('2026-12-14', $fresh->upload_date->toDateString());
         $this->assertSame('2026-12-20', $fresh->published_date->toDateString());
-        $this->assertSame('creative:1', $fresh->creative_status);
+        $this->assertSame('creative:1', $fresh->production_status);
         $this->assertSame($this->actor->id, $fresh->pic_account_id);
         $this->assertSame('talentName:1', $fresh->talent_name);
         $this->assertSame('https://drive.google.com/file/d/existing', $fresh->link);

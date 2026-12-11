@@ -161,7 +161,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'type' => 'Video',
             'created_date' => '2026-12-10',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $withPostedOption = $this->actingAs($this->admin)
@@ -229,7 +229,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
                 'type' => 'Video',
                 'created_date' => $date,
                 'upload_date' => $date,
-                'creative_status' => 'creative:7',
+                'production_status' => 'creative:7',
                 'pic_account_id' => $rina->id,
                 'pic_division_id' => $this->marketing->id,
                 'published_date' => $date,
@@ -245,7 +245,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'type' => 'Video',
             'created_date' => '2026-12-02',
             'upload_date' => '2026-12-03',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $rina->id,
             'pic_division_id' => $this->creative->id,
             'published_date' => '2026-12-03',
@@ -333,7 +333,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
                 'title' => "Skrip Rina #{$day}",
                 'created_date' => $date,
                 'upload_date' => $date,
-                'creative_status' => 'creative:7',
+                'production_status' => 'creative:7',
                 'pic_account_id' => $rina->id,
                 'pic_division_id' => $this->marketing->id,
                 'published_date' => $date,
@@ -346,7 +346,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
                 'title' => "Edit Rina #{$day}",
                 'created_date' => $date,
                 'upload_date' => $date,
-                'creative_status' => 'creative:7',
+                'production_status' => 'creative:7',
                 'pic_account_id' => $rina->id,
                 'pic_division_id' => $this->creative->id,
                 'published_date' => $date,
@@ -392,7 +392,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'type' => 'Video',
             'created_date' => '2026-12-08',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
             'published_date' => '2026-12-10',
@@ -402,7 +402,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'type' => 'Video',
             'created_date' => '2026-12-09',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
             'published_date' => '2026-12-10',
@@ -421,7 +421,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             [
                 'content_id' => $contentOneId,
                 'user_id' => $this->crtOne->id,
-                'field' => 'creative_status',
+                'field' => 'production_status',
                 'from_value' => 'creative:6',
                 'to_value' => 'creative:7',
                 'reason' => null,
@@ -489,7 +489,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'created_date' => '2026-11-20',
             'upload_date' => '2026-12-10',
             'published_date' => '2026-11-21',
-            'creative_status' => 'creative:custom_posted',
+            'production_status' => 'creative:custom_posted',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -499,7 +499,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'created_date' => '2026-12-01',
             'upload_date' => '2026-12-12',
             'published_date' => '2026-12-02',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -509,7 +509,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'created_date' => '2026-12-05',
             'upload_date' => '2026-11-29',
             'published_date' => '2026-12-11',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -519,7 +519,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'created_date' => '2026-12-05',
             'upload_date' => null,
             'published_date' => '2026-12-05',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -528,7 +528,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
         $this->insertContent([
             'created_date' => '2026-12-06',
             'upload_date' => '2026-12-15',
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -559,7 +559,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
         // Outside before start (Oct 31 upload_date).
         $this->insertContent([
             'upload_date' => '2026-10-31',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -567,13 +567,13 @@ class CreativeDeskDashboardKpiTest extends TestCase
         // Exact start edge (Nov 1 upload_date).
         $this->insertContent([
             'upload_date' => '2026-11-01',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
         $this->insertContent([
             'upload_date' => '2026-11-01',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -581,13 +581,13 @@ class CreativeDeskDashboardKpiTest extends TestCase
         // Exact end edge (Nov 30 upload_date).
         $this->insertContent([
             'upload_date' => '2026-11-30',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
         $this->insertContent([
             'upload_date' => '2026-11-30',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -595,13 +595,13 @@ class CreativeDeskDashboardKpiTest extends TestCase
         // Outside after end (Dec 1 upload_date) and null upload_date.
         $this->insertContent([
             'upload_date' => '2026-12-01',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
         $this->insertContent([
             'upload_date' => null,
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -636,7 +636,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-05',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -644,7 +644,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-06',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtOne->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -734,7 +734,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtInactive->id,
             'pic_division_id' => $this->creative->id,
         ]);
@@ -744,7 +744,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:1',
             'type' => 'Video',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtInactive->id,
             'pic_division_id' => $this->creative->id,
             'archived' => true,
@@ -755,7 +755,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:2',
             'type' => 'Carousel',
             'upload_date' => '2026-12-10',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->mktOne->id,
             'pic_division_id' => $this->marketing->id,
         ]);
@@ -816,7 +816,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
                 'app' => 'app:1',
                 'type' => 'Video',
                 'upload_date' => $date,
-                'creative_status' => 'creative:7',
+                'production_status' => 'creative:7',
                 'pic_account_id' => $this->crtOne->id,
                 'pic_division_id' => $this->creative->id,
             ]);
@@ -826,7 +826,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'app' => 'app:2',
             'type' => 'Video',
             'upload_date' => '2026-12-08',
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'pic_account_id' => $this->crtInactive->id,
             'pic_division_id' => $this->creative->id,
             'archived' => true,
@@ -850,7 +850,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             WHERE c.upload_date >= '2026-12-01' AND c.upload_date < '2027-01-01'
               AND c.app IN ('app:1', 'app:2')
               AND c.type = 'Video'
-              AND c.creative_status IN (SELECT id FROM options WHERE key = 'creative' AND semantic = 'Posted')"
+              AND c.production_status IN (SELECT id FROM options WHERE `key` = 'creative' AND semantic = 'Posted')"
         )->total;
 
         $sqlKpis = collect(DB::select(
@@ -870,7 +870,7 @@ class CreativeDeskDashboardKpiTest extends TestCase
             WHERE c.upload_date >= '2026-12-01' AND c.upload_date < '2027-01-01'
               AND c.app IN ('app:1', 'app:2')
               AND c.type = 'Video'
-              AND c.creative_status IN (SELECT id FROM options WHERE key = 'creative' AND semantic = 'Posted')
+              AND c.production_status IN (SELECT id FROM options WHERE `key` = 'creative' AND semantic = 'Posted')
               AND c.pic_division_id = ?
             GROUP BY c.pic_account_id",
             [$this->creative->id],
@@ -948,10 +948,11 @@ class CreativeDeskDashboardKpiTest extends TestCase
             'upload_date' => '2026-12-15',
             'talent_status' => 'talent:1',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'marketing_user_id' => $this->mktOne->id,
             'pic_account_id' => $this->crtOne->id,
+            'pic_division_id' => $this->creative->id,
             'script_ready_at' => null,
             'production_done_at' => null,
             'published_date' => null,

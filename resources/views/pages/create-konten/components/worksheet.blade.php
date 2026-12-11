@@ -258,7 +258,7 @@
                         class="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                         :class="openMenu === 'status'
                             ? (darkMode ? 'border-[#8FB0D6] bg-[#1B2634] text-[#E8EDF2]' : 'border-[#3D5A80] bg-white text-[#17212B]')
-                            : filters.creativeStatus !== 'all'
+                            : filters.productionStatus !== 'all'
                                 ? (darkMode ? 'border-[#344A64] bg-[#1B2938] text-[#8FB0D6]' : 'border-[#CBD8E8] bg-[#EFF4FA] text-[#3D5A80]')
                                 : (darkMode ? 'border-field-line bg-[#151B22] text-[#E8EDF2] hover:bg-[#1B232C]' : 'border-field-line bg-white text-[#17212B] hover:bg-[#F8FAFB]')"
                     >
@@ -280,22 +280,22 @@
                     >
                         <button
                             type="button"
-                            @click="selectFilter('creativeStatus', 'all')"
+                            @click="selectFilter('productionStatus', 'all')"
                             class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors"
-                            :class="filters.creativeStatus === 'all' ? (darkMode ? 'bg-[#1D2C3D] text-[#8FB0D6] font-semibold' : 'bg-[#EDF2F8] text-[#3D5A80] font-semibold') : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
+                            :class="filters.productionStatus === 'all' ? (darkMode ? 'bg-[#1D2C3D] text-[#8FB0D6] font-semibold' : 'bg-[#EDF2F8] text-[#3D5A80] font-semibold') : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
                         >
                             <span>Semua</span>
-                            <svg x-show="filters.creativeStatus === 'all'" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            <svg x-show="filters.productionStatus === 'all'" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         </button>
-                        <template x-for="st in options.creativeStatuses" :key="st.id">
+                        <template x-for="st in options.productionStatuses" :key="st.id">
                             <button
                                 type="button"
-                                @click="selectFilter('creativeStatus', st.id)"
+                                @click="selectFilter('productionStatus', st.id)"
                                 class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors"
-                                :class="filters.creativeStatus === st.id ? (darkMode ? 'bg-[#1D2C3D] text-[#8FB0D6] font-semibold' : 'bg-[#EDF2F8] text-[#3D5A80] font-semibold') : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
+                                :class="filters.productionStatus === st.id ? (darkMode ? 'bg-[#1D2C3D] text-[#8FB0D6] font-semibold' : 'bg-[#EDF2F8] text-[#3D5A80] font-semibold') : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
                             >
                                 <span x-text="st.label"></span>
-                                <svg x-show="filters.creativeStatus === st.id" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                <svg x-show="filters.productionStatus === st.id" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                             </button>
                         </template>
                     </div>
@@ -306,7 +306,7 @@
                     <button
                         type="button"
                         @click="toggleMenu('editor')"
-                        aria-label="Filter Editor"
+                        aria-label="Filter PIC Produksi"
                         class="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                         :class="openMenu === 'editor'
                             ? (darkMode ? 'border-[#8FB0D6] bg-[#1B2634] text-[#E8EDF2]' : 'border-[#3D5A80] bg-white text-[#17212B]')
@@ -314,7 +314,7 @@
                                 ? (darkMode ? 'border-[#344A64] bg-[#1B2938] text-[#8FB0D6]' : 'border-[#CBD8E8] bg-[#EFF4FA] text-[#3D5A80]')
                                 : (darkMode ? 'border-field-line bg-[#151B22] text-[#E8EDF2] hover:bg-[#1B232C]' : 'border-field-line bg-white text-[#17212B] hover:bg-[#F8FAFB]')"
                     >
-                        <span>Editor: <strong class="font-semibold" x-text="editorFilterLabel"></strong></span>
+                        <span>PIC Produksi: <strong class="font-semibold" x-text="editorFilterLabel"></strong></span>
                         <svg class="size-3.5 transition-transform duration-150" :class="openMenu === 'editor' ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
 
@@ -593,7 +593,7 @@
                             <th class="px-3 py-3">Deadline</th>
                             <th class="px-3 py-3">Status Produksi</th>
                             <th class="px-3 py-3">Status Talent</th>
-                            <th class="px-3 py-3">Editor &amp; Divisi</th>
+                            <th class="px-3 py-3">PIC Produksi &amp; Divisi</th>
                             <th class="px-3 py-3">Talent</th>
                             <th class="px-3 py-3">Link Hasil</th>
                             <th class="px-4 py-3 text-right">Aksi</th>
@@ -656,12 +656,12 @@
                                                 <span class="inline-flex items-center gap-1 font-semibold">
                                                     <span
                                                         :class="{
-                                                            'text-[#CF0F47]': !darkMode && creativeStatusObj(item.creative_status).semantic === 'danger',
-                                                            'text-[#FF6B8E]': darkMode && creativeStatusObj(item.creative_status).semantic === 'danger',
-                                                            'text-[#2F6F4F]': !darkMode && creativeStatusObj(item.creative_status).semantic === 'success',
-                                                            'text-[#7CC49C]': darkMode && creativeStatusObj(item.creative_status).semantic === 'success',
+                                                            'text-[#CF0F47]': !darkMode && productionStatusObj(item.production_status).semantic === 'danger',
+                                                            'text-[#FF6B8E]': darkMode && productionStatusObj(item.production_status).semantic === 'danger',
+                                                            'text-[#2F6F4F]': !darkMode && productionStatusObj(item.production_status).semantic === 'success',
+                                                            'text-[#7CC49C]': darkMode && productionStatusObj(item.production_status).semantic === 'success',
                                                         }"
-                                                        x-text="creativeStatusObj(item.creative_status).label"
+                                                        x-text="productionStatusObj(item.production_status).label"
                                                     ></span>
                                                     <x-icon name="chevron-down" class="size-3 text-tile-sub transition-transform duration-150" ::class="tableStatusMenu.open && tableStatusMenu.contentId === item.id ? 'rotate-180' : ''" />
                                                 </span>
@@ -669,8 +669,8 @@
                                                     <template x-for="dot in 7" :key="dot">
                                                         <span
                                                             class="size-1.5 rounded-full"
-                                                            :class="dot <= creativeStatusObj(item.creative_status).stage
-                                                                ? (creativeStatusObj(item.creative_status).semantic === 'danger'
+                                                            :class="dot <= productionStatusObj(item.production_status).stage
+                                                                ? (productionStatusObj(item.production_status).semantic === 'danger'
                                                                     ? (darkMode ? 'bg-[#FF6B8E]' : 'bg-[#CF0F47]')
                                                                     : (darkMode ? 'bg-[#8FB0D6]' : 'bg-[#3D5A80]'))
                                                                 : (darkMode ? 'bg-[#26303A]' : 'bg-[#E2E7EC]')"
@@ -686,19 +686,19 @@
                                             <p
                                                 class="font-semibold"
                                                 :class="{
-                                                    'text-[#CF0F47]': !darkMode && creativeStatusObj(item.creative_status).semantic === 'danger',
-                                                    'text-[#FF6B8E]': darkMode && creativeStatusObj(item.creative_status).semantic === 'danger',
-                                                    'text-[#2F6F4F]': !darkMode && creativeStatusObj(item.creative_status).semantic === 'success',
-                                                    'text-[#7CC49C]': darkMode && creativeStatusObj(item.creative_status).semantic === 'success',
+                                                    'text-[#CF0F47]': !darkMode && productionStatusObj(item.production_status).semantic === 'danger',
+                                                    'text-[#FF6B8E]': darkMode && productionStatusObj(item.production_status).semantic === 'danger',
+                                                    'text-[#2F6F4F]': !darkMode && productionStatusObj(item.production_status).semantic === 'success',
+                                                    'text-[#7CC49C]': darkMode && productionStatusObj(item.production_status).semantic === 'success',
                                                 }"
-                                                x-text="creativeStatusObj(item.creative_status).label"
+                                                x-text="productionStatusObj(item.production_status).label"
                                             ></p>
                                             <div class="mt-1 flex items-center gap-1" aria-hidden="true">
                                                 <template x-for="dot in 7" :key="dot">
                                                     <span
                                                         class="size-1.5 rounded-full"
-                                                        :class="dot <= creativeStatusObj(item.creative_status).stage
-                                                            ? (creativeStatusObj(item.creative_status).semantic === 'danger'
+                                                        :class="dot <= productionStatusObj(item.production_status).stage
+                                                            ? (productionStatusObj(item.production_status).semantic === 'danger'
                                                                 ? (darkMode ? 'bg-[#FF6B8E]' : 'bg-[#CF0F47]')
                                                                 : (darkMode ? 'bg-[#8FB0D6]' : 'bg-[#3D5A80]'))
                                                             : (darkMode ? 'bg-[#26303A]' : 'bg-[#E2E7EC]')"
@@ -816,19 +816,19 @@
                 aria-label="Pilih Status Produksi"
             >
                 <div class="space-y-0.5">
-                    <template x-for="st in options.creativeStatuses" :key="st.id">
+                    <template x-for="st in options.productionStatuses" :key="st.id">
                         <button
                             type="button"
                             role="option"
-                            :aria-selected="activeTableStatusContent && activeTableStatusContent.creative_status === st.id"
-                            @click.stop="if (activeTableStatusContent) updateContentCreativeStatus(activeTableStatusContent.id, st.id)"
+                            :aria-selected="activeTableStatusContent && activeTableStatusContent.production_status === st.id"
+                            @click.stop="if (activeTableStatusContent) updateContentProductionStatus(activeTableStatusContent.id, st.id)"
                             class="grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2 rounded-[7px] px-2 py-[7px] text-left transition-colors"
-                            :class="activeTableStatusContent && activeTableStatusContent.creative_status === st.id
+                            :class="activeTableStatusContent && activeTableStatusContent.production_status === st.id
                                 ? 'bg-tile font-medium'
                                 : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
                         >
                             <span class="flex size-4 items-center justify-center">
-                                <x-icon name="check" x-show="activeTableStatusContent && activeTableStatusContent.creative_status === st.id" class="size-3.5" aria-hidden="true" />
+                                <x-icon name="check" x-show="activeTableStatusContent && activeTableStatusContent.production_status === st.id" class="size-3.5" aria-hidden="true" />
                             </span>
                             <span class="truncate text-[13px]" x-text="st.label"></span>
                             <span class="inline-flex items-center gap-0.5" aria-hidden="true">
@@ -872,13 +872,13 @@
                                         aria-label="Ubah Status Produksi"
                                         class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-bold transition-colors"
                                         :class="[
-                                            creativeStatusObj(item.creative_status).semantic === 'danger' || item.deadline_state === 'overdue'
+                                            productionStatusObj(item.production_status).semantic === 'danger' || item.deadline_state === 'overdue'
                                                 ? (darkMode ? 'text-[#FF6B8E]' : 'text-[#CF0F47]')
                                                 : (darkMode ? 'text-[#8FB0D6]' : 'text-[#3D5A80]'),
                                             darkMode ? 'hover:bg-white/10' : 'hover:bg-black/5'
                                         ]"
                                     >
-                                        <span x-text="creativeStatusObj(item.creative_status).label"></span>
+                                        <span x-text="productionStatusObj(item.production_status).label"></span>
                                         <x-icon name="chevron-down" class="size-3 transition-transform duration-150" ::class="openMenu === 'ws-m-status-' + item.id ? 'rotate-180' : ''" />
                                     </button>
 
@@ -897,19 +897,19 @@
                                         aria-label="Pilih Status Produksi"
                                     >
                                         <div class="space-y-0.5">
-                                            <template x-for="st in options.creativeStatuses" :key="st.id">
+                                            <template x-for="st in options.productionStatuses" :key="st.id">
                                                 <button
                                                     type="button"
                                                     role="option"
-                                                    :aria-selected="item.creative_status === st.id"
-                                                    @click.stop="updateContentCreativeStatus(item.id, st.id)"
+                                                    :aria-selected="item.production_status === st.id"
+                                                    @click.stop="updateContentProductionStatus(item.id, st.id)"
                                                     class="grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2 rounded-[7px] px-2 py-[7px] text-left transition-colors"
-                                                    :class="item.creative_status === st.id
+                                                    :class="item.production_status === st.id
                                                         ? 'bg-tile font-medium'
                                                         : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
                                                 >
                                                     <span class="flex size-4 items-center justify-center">
-                                                        <x-icon name="check" x-show="item.creative_status === st.id" class="size-3.5" aria-hidden="true" />
+                                                        <x-icon name="check" x-show="item.production_status === st.id" class="size-3.5" aria-hidden="true" />
                                                     </span>
                                                     <span class="truncate text-[13px]" x-text="st.label"></span>
                                                     <span class="inline-flex items-center gap-0.5" aria-hidden="true">
@@ -932,10 +932,10 @@
                             <template x-if="item.archived">
                                 <span
                                     class="font-bold"
-                                    :class="creativeStatusObj(item.creative_status).semantic === 'danger' || item.deadline_state === 'overdue'
+                                    :class="productionStatusObj(item.production_status).semantic === 'danger' || item.deadline_state === 'overdue'
                                         ? (darkMode ? 'text-[#FF6B8E]' : 'text-[#CF0F47]')
                                         : (darkMode ? 'text-[#8FB0D6]' : 'text-[#3D5A80]')"
-                                    x-text="creativeStatusObj(item.creative_status).label"
+                                    x-text="productionStatusObj(item.production_status).label"
                                 ></span>
                             </template>
                         </div>
@@ -945,7 +945,7 @@
 
                     <div class="space-y-1.5 text-xs" :class="darkMode ? 'text-[#9AA6B2]' : 'text-[#556270]'">
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <span>Editor: <strong class="font-semibold" :class="darkMode ? 'text-[#E8EDF2]' : 'text-[#17212B]'" x-text="editorObj(item.editor_account_id)?.fullname ?? 'Belum ditugaskan'"></strong></span>
+                            <span>PIC Produksi: <strong class="font-semibold" :class="darkMode ? 'text-[#E8EDF2]' : 'text-[#17212B]'" x-text="editorObj(item.editor_account_id)?.fullname ?? 'Belum ditugaskan'"></strong></span>
                             <span
                                 x-show="editorObj(item.editor_account_id)"
                                 class="inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold"

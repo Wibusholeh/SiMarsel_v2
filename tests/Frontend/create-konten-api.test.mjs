@@ -117,7 +117,7 @@ test('mergeWorkflowDeadlineState maps backend deadline_history, keeps non-deadli
         upload_date: '2026-11-28',
         archived: false,
         events: [
-            { id: 99, field: 'creative_status', from_value: 'Editing', to_value: 'QC', reason: null, actor_name: 'Editor 01', actor_active: true, at: '2026-11-26 09:30 WIB' },
+            { id: 99, field: 'production_status', from_value: 'Editing', to_value: 'QC', reason: null, actor_name: 'Editor 01', actor_active: true, at: '2026-11-26 09:30 WIB' },
             { id: 1, field: 'upload_date', from_value: null, to_value: '2026-11-28', reason: null, actor_name: 'Lokal Lama', actor_active: true, at: 'lama' },
         ],
     };
@@ -167,14 +167,14 @@ test('mergeWorkflowDeadlineState maps backend deadline_history, keeps non-deadli
     assert.equal(merged.events[1].is_initial, true);
     assert.equal(merged.events[1].actor_name, 'Budi Former');
     assert.equal(merged.events[1].actor_active, false);
-    assert.equal(merged.events[2].field, 'creative_status');
+    assert.equal(merged.events[2].field, 'production_status');
 
     // Empty deadline_history clears stale upload_date events while preserving non-deadline events
     const emptyMerged = mergeWorkflowDeadlineState(existing, { upload_date: null, deadline_history: [] });
     assert.equal(emptyMerged.upload_date, null);
     assert.equal(emptyMerged.deadline_state, 'none');
     assert.equal(emptyMerged.events.length, 1);
-    assert.equal(emptyMerged.events[0].field, 'creative_status');
+    assert.equal(emptyMerged.events[0].field, 'production_status');
 
     assert.equal(formatWibTimestamp('2026-12-03T02:20:00Z'), '2026-12-03 09:20 WIB');
     assert.equal(mapDeadlineHistoryItem({ id: 1, to_value: '2026-12-10', actor_fullname: null }).actor_name, 'Pengguna tidak diketahui');
@@ -446,7 +446,7 @@ test('stale GET /workflow from syncEditDeadlineFromBackend is ignored after subm
 });
 
 test('mergeWorkflowDeadlineState classifies past, today, upcoming, none, Ready, Posted, and month/year boundaries using WIB reference date', () => {
-    const baseUnpublished = { id: 1, creative_status: 'creative:4', published_date: null, published_url: null, events: [] };
+    const baseUnpublished = { id: 1, production_status: 'creative:4', published_date: null, published_url: null, events: [] };
 
     // 1. Past deadline (Dec 1 opened on Dec 7 -> Overdue, not Upcoming)
     const past = mergeWorkflowDeadlineState(baseUnpublished, { upload_date: '2026-12-01', deadline_history: [] }, '2026-12-07');
@@ -455,8 +455,8 @@ test('mergeWorkflowDeadlineState classifies past, today, upcoming, none, Ready, 
 
     // 2. Ready / Upload (creative:6, unpublished) past deadline stays Overdue (#198)
     const readyPast = mergeWorkflowDeadlineState(
-        { ...baseUnpublished, creative_status: 'creative:6' },
-        { upload_date: '2026-12-01', creative_status: 'creative:6', deadline_history: [] },
+        { ...baseUnpublished, production_status: 'creative:6' },
+        { upload_date: '2026-12-01', production_status: 'creative:6', deadline_history: [] },
         '2026-12-07',
     );
     assert.equal(readyPast.deadline_state, 'overdue');
@@ -464,18 +464,18 @@ test('mergeWorkflowDeadlineState classifies past, today, upcoming, none, Ready, 
 
     // 3. Posted -> Revision (creative:5) with published_date/url still stored returns to Overdue (#198)
     const revertedToRevision = mergeWorkflowDeadlineState(
-        { ...baseUnpublished, creative_status: 'creative:5', published_date: '2026-12-02', published_url: 'https://example.com/post' },
-        { upload_date: '2026-12-01', creative_status: 'creative:5', deadline_history: [] },
+        { ...baseUnpublished, production_status: 'creative:5', published_date: '2026-12-02', published_url: 'https://example.com/post' },
+        { upload_date: '2026-12-01', production_status: 'creative:5', deadline_history: [] },
         '2026-12-08',
     );
-    assert.equal(revertedToRevision.creative_status, 'creative:5');
+    assert.equal(revertedToRevision.production_status, 'creative:5');
     assert.equal(revertedToRevision.deadline_state, 'overdue');
     assert.equal(revertedToRevision.deadline_note, 'Lewat 7 hari');
 
     // 4. Ready (creative:6, unpublished) past deadline stays Overdue (#198)
     const readyPastDec8 = mergeWorkflowDeadlineState(
-        { ...baseUnpublished, creative_status: 'creative:6' },
-        { upload_date: '2026-12-01', creative_status: 'creative:6', deadline_history: [] },
+        { ...baseUnpublished, production_status: 'creative:6' },
+        { upload_date: '2026-12-01', production_status: 'creative:6', deadline_history: [] },
         '2026-12-08',
     );
     assert.equal(readyPastDec8.deadline_state, 'overdue');
@@ -483,8 +483,8 @@ test('mergeWorkflowDeadlineState classifies past, today, upcoming, none, Ready, 
 
     // 5. Posted again (creative:7) exits deadline monitoring even if upload_date is in the past (#198)
     const postedByStatus = mergeWorkflowDeadlineState(
-        { ...baseUnpublished, creative_status: 'creative:7', published_date: '2026-12-02' },
-        { upload_date: '2026-12-01', creative_status: 'creative:7', deadline_history: [] },
+        { ...baseUnpublished, production_status: 'creative:7', published_date: '2026-12-02' },
+        { upload_date: '2026-12-01', production_status: 'creative:7', deadline_history: [] },
         '2026-12-08',
     );
     assert.equal(postedByStatus.deadline_state, 'done');

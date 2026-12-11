@@ -4,7 +4,7 @@ import test from 'node:test';
 import { INITIAL_CONTENTS, INITIAL_OPTIONS } from '../../resources/js/pages/create-konten/fixtures.js';
 import {
     applyContentEdit,
-    applyCreativeStatus,
+    applyProductionStatus,
     applyDeadlineUpdate,
     applyEditorAssignment,
     applyResultLink,
@@ -17,6 +17,7 @@ import {
     filterContents,
     formatReadableDate,
     hasActiveFilters,
+    POSTED_STATUS_ID,
     isInitialDeadlineEvent,
     validateContentForm,
     validateDeadlineChange,
@@ -174,25 +175,25 @@ test('applyResultLink updates only link fields without mutating other content pr
     assert.equal(updated.link, 'https://drive.google.com/file/d/baru');
     assert.equal(updated.link_at, '2026-12-02 09:20 WIB');
     assert.equal(updated.editor_account_id, sample.editor_account_id);
-    assert.equal(updated.creative_status, sample.creative_status);
+    assert.equal(updated.production_status, sample.production_status);
 
     const cleared = applyResultLink(updated, '');
     assert.equal(cleared.link, null);
     assert.equal(cleared.link_at, null);
 });
 
-test('applyCreativeStatus only accepts existing statuses and applyTalentUpdate applies Talent and Status Talent to every type', () => {
+test('applyProductionStatus only accepts existing statuses and applyTalentUpdate applies Talent and Status Talent to every type', () => {
     const video = structuredClone(INITIAL_CONTENTS.find((c) => c.type === 'Video'));
     const carousel = structuredClone(INITIAL_CONTENTS.find((c) => c.type === 'Carousel'));
 
-    const validStatus = applyCreativeStatus(video, 'creative:7', INITIAL_OPTIONS.creativeStatuses);
-    assert.equal(validStatus.creative_status, 'creative:7');
+    const validStatus = applyProductionStatus(video, 'creative:7', INITIAL_OPTIONS.productionStatuses);
+    assert.equal(validStatus.production_status, 'creative:7');
 
-    const freeJumpStatus = applyCreativeStatus(validStatus, 'creative:2', INITIAL_OPTIONS.creativeStatuses);
-    assert.equal(freeJumpStatus.creative_status, 'creative:2');
+    const freeJumpStatus = applyProductionStatus(validStatus, 'creative:2', INITIAL_OPTIONS.productionStatuses);
+    assert.equal(freeJumpStatus.production_status, 'creative:2');
 
-    const invalidStatus = applyCreativeStatus(freeJumpStatus, 'creative:99', INITIAL_OPTIONS.creativeStatuses);
-    assert.equal(invalidStatus.creative_status, 'creative:2');
+    const invalidStatus = applyProductionStatus(freeJumpStatus, 'creative:99', INITIAL_OPTIONS.productionStatuses);
+    assert.equal(invalidStatus.production_status, 'creative:2');
 
     const updatedVideo = applyTalentUpdate(video, 'talentName:2', 'talent:1');
     assert.equal(updatedVideo.talent_name, 'talentName:2');
@@ -212,7 +213,7 @@ test('applyCreativeStatus only accepts existing statuses and applyTalentUpdate a
 
 test('status lists match final labels and new content defaults to Script and an empty Status Talent', () => {
     assert.deepEqual(
-        INITIAL_OPTIONS.creativeStatuses.map((s) => s.label),
+        INITIAL_OPTIONS.productionStatuses.map((s) => s.label),
         ['Script', 'Execution', 'Editing', 'QC', 'Revision', 'Ready', 'Posted'],
     );
     assert.deepEqual(
@@ -223,8 +224,8 @@ test('status lists match final labels and new content defaults to Script and an 
     const newVideo = createEmptyForm('Video');
     assert.equal(newVideo.talent_status, null);
     assert.equal(createEmptyForm('Carousel').talent_status, null);
-    assert.equal(INITIAL_OPTIONS.creativeStatuses[0].id, 'creative:1');
-    assert.equal(INITIAL_OPTIONS.creativeStatuses[0].label, 'Script');
+    assert.equal(INITIAL_OPTIONS.productionStatuses[0].id, 'creative:1');
+    assert.equal(INITIAL_OPTIONS.productionStatuses[0].label, 'Script');
     assert.equal(INITIAL_OPTIONS.talentStatuses[0].label, 'Menunggu');
 });
 
@@ -277,7 +278,7 @@ test('applyDeadlineUpdate logs initial and changed deadline events without mutat
     assert.equal(isInitialDeadlineEvent(initialResult.event), true);
 
     const withDeadline = structuredClone(INITIAL_CONTENTS.find((c) => c.code === '#V-012'));
-    const originalNonDeadlineEvent = withDeadline.events.find((e) => e.field === 'creative_status');
+    const originalNonDeadlineEvent = withDeadline.events.find((e) => e.field === 'production_status');
     const unchangedResult = applyDeadlineUpdate(withDeadline, withDeadline.upload_date, 'Tidak berubah');
     assert.equal(unchangedResult.changed, false);
     assert.equal(unchangedResult.status, 'unchanged');
@@ -299,7 +300,7 @@ test('applyDeadlineUpdate logs initial and changed deadline events without mutat
     assert.equal(changeResult.event.reason, 'Menunggu revisi naskah');
     assert.equal(isInitialDeadlineEvent(changeResult.event), false);
     assert.deepEqual(
-        changeResult.content.events.find((e) => e.field === 'creative_status'),
+        changeResult.content.events.find((e) => e.field === 'production_status'),
         originalNonDeadlineEvent,
     );
 
@@ -351,7 +352,7 @@ test('applyContentEdit rejects all changes on archived content even if form was 
     editForm.link = 'https://drive.google.com/file/d/link-baru-terlarang';
     editForm.upload_date = '2026-12-15';
     editForm.deadline_reason = 'Alasan perubahan';
-    editForm.creative_status = 'creative:6';
+    editForm.production_status = 'creative:6';
 
     // Content becomes archived before user clicks Simpan Perubahan
     const archivedBeforeSave = { ...activeItem, archived: true };
@@ -368,7 +369,7 @@ test('applyContentEdit rejects all changes on archived content even if form was 
     assert.equal(result.content.link, activeItem.link);
     assert.equal(result.content.upload_date, activeItem.upload_date);
     assert.equal(result.content.title, activeItem.title);
-    assert.equal(result.content.creative_status, activeItem.creative_status);
+    assert.equal(result.content.production_status, activeItem.production_status);
     assert.equal(result.content.events.length, activeItem.events.length);
 
     // Also verify already-archived fixture item is rejected
@@ -399,4 +400,11 @@ test('worksheet template hides Edit button for archived content on both desktop 
 
     assert.equal(totalEditCalls?.length, 2);
     assert.equal(guardedEditMatches?.length, 2);
+});
+
+test('POSTED_STATUS_ID is the id of the option labelled Posted, regardless of its color semantic', () => {
+    const posted = INITIAL_OPTIONS.productionStatuses.find((st) => st.label === 'Posted');
+    assert.ok(posted);
+    assert.equal(POSTED_STATUS_ID, posted.id);
+    assert.equal(INITIAL_OPTIONS.productionStatuses.filter((st) => st.id === POSTED_STATUS_ID).length, 1);
 });

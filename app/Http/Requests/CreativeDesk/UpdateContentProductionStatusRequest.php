@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
-class UpdateContentCreativeStatusRequest extends FormRequest
+class UpdateContentProductionStatusRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -20,7 +20,7 @@ class UpdateContentCreativeStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'creative_status' => ['required', 'string', 'max:64'],
+            'production_status' => ['required', 'string', 'max:64'],
             'published_date' => ['nullable', 'string'],
         ];
     }
@@ -29,11 +29,11 @@ class UpdateContentCreativeStatusRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->has('creative_status')) {
+                if ($validator->errors()->has('production_status')) {
                     return;
                 }
 
-                $statusId = (string) $this->input('creative_status');
+                $statusId = (string) $this->input('production_status');
 
                 $option = Option::query()
                     ->where('id', $statusId)
@@ -42,7 +42,7 @@ class UpdateContentCreativeStatusRequest extends FormRequest
                     ->first();
 
                 if ($option === null) {
-                    $validator->errors()->add('creative_status', 'Status Produksi tidak valid; pilih opsi Status Produksi aktif yang tersedia.');
+                    $validator->errors()->add('production_status', 'Status Produksi tidak valid; pilih opsi Status Produksi aktif yang tersedia.');
 
                     return;
                 }
@@ -95,9 +95,9 @@ class UpdateContentCreativeStatusRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'creative_status.required' => 'Status Produksi wajib diisi.',
-            'creative_status.string' => 'Status Produksi harus berupa ID opsi yang valid.',
-            'creative_status.max' => 'ID Status Produksi terlalu panjang.',
+            'production_status.required' => 'Status Produksi wajib diisi.',
+            'production_status.string' => 'Status Produksi harus berupa ID opsi yang valid.',
+            'production_status.max' => 'ID Status Produksi terlalu panjang.',
             'published_date.string' => 'Tanggal publikasi harus berupa teks berformat YYYY-MM-DD.',
         ];
     }

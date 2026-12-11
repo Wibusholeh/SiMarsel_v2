@@ -137,6 +137,8 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
     public function test_validator_detects_missing_columns_and_missing_indexes_without_sql_exceptions(): void
     {
         Schema::table('kpis', function (Blueprint $table) {
+            // MySQL keeps the composite unique as the index behind the user_id foreign key, so give the key its own index first.
+            $table->index('user_id');
             $table->dropUnique('kpis_user_kpi_type_app_type_work_date_unique');
             $table->dropIndex('kpis_app_type_work_date_index');
             $table->dropColumn('work_date');
@@ -289,7 +291,7 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
                 $table->date('upload_date')->nullable();
                 $table->string('talent_status', 64)->nullable();
                 $table->string('talent_name', 64)->nullable();
-                $table->string('creative_status', 64);
+                $table->string('production_status', 64);
                 $table->string('priority', 64)->default('priority:1');
                 $table->unsignedBigInteger('marketing_user_id')->nullable();
                 $table->unsignedBigInteger('pic_account_id')->nullable();
@@ -338,7 +340,7 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
                     'type_no' => 7,
                     'created_date' => '2026-11-30',
                     'upload_date' => '2026-12-01',
-                    'creative_status' => 'creative:1',
+                    'production_status' => 'creative:1',
                     'priority' => 'priority:1',
                     'pic_account_id' => 99999,
                 ],
@@ -349,7 +351,7 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
                     'type_no' => 7,
                     'created_date' => '2026-11-30',
                     'upload_date' => '2026-12-01',
-                    'creative_status' => 'creative:1',
+                    'production_status' => 'creative:1',
                     'priority' => 'priority:1',
                     'pic_account_id' => $accountId,
                 ],
@@ -384,7 +386,7 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
             $db->table('events')->insert([
                 'content_id' => 99999,
                 'user_id' => $accountId,
-                'field' => 'creative_status',
+                'field' => 'production_status',
                 'from_value' => 'creative:1',
                 'to_value' => 'creative:2',
                 'at' => '2026-11-30 10:15:00',
@@ -661,7 +663,6 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
 
         $this->insertContent([
             'upload_date' => null,
-            'pic_account_id' => null,
             'marketing_user_id' => $this->marketingAccount->id,
         ]);
 
@@ -723,7 +724,7 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
 
         $this->assertSame(CreativeDeskDashboardDataValidator::WARN, $byKey['nullable_impact']['status']);
         $this->assertStringContainsString('contents.upload_date=1', $byKey['nullable_impact']['detail']);
-        $this->assertStringContainsString('contents.pic_account_id=1', $byKey['nullable_impact']['detail']);
+        $this->assertStringNotContainsString('contents.pic_account_id', $byKey['nullable_impact']['detail']);
         $this->assertStringContainsString('calendar_plans.amount=1', $byKey['nullable_impact']['detail']);
     }
 
@@ -746,7 +747,8 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
             ->expectsOutputToContain('unknown_conn')
             ->assertFailed();
 
-        Schema::drop('contents');
+        // footage and events still reference contents; MySQL refuses the drop unless foreign key checks are off.
+        Schema::withoutForeignKeyConstraints(fn () => Schema::drop('contents'));
 
         $this->artisan('creative-desk:validate-dashboard-data')
             ->expectsOutputToContain('Validasi gagal')
@@ -772,10 +774,11 @@ class CreativeDeskDashboardDataValidatorTest extends TestCase
             'upload_date' => '2026-12-02',
             'talent_status' => 'talent:1',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'marketing_user_id' => $this->marketingAccount->id,
             'pic_account_id' => $this->creativeAccount->id,
+            'pic_division_id' => $this->creativeAccount->division_id,
             'archived' => false,
             'revision' => 1,
         ], $overrides));

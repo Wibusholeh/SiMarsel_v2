@@ -41,7 +41,7 @@ class StoreWorksheetContentRequest extends FormRequest
             'created_date' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}$/', 'date_format:Y-m-d'],
             'production_start_date' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}$/', 'date_format:Y-m-d'],
             // Statuses default in the service (Status Produksi = Skrip); Status Talent defaults to null (#216).
-            'creative_status' => ['nullable', 'string', 'max:64'],
+            'production_status' => ['nullable', 'string', 'max:64'],
             'pic_division_id' => ['required', 'integer', 'min:1'],
             'pic_account_id' => ['required', 'integer', 'min:1'],
             'upload_date' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}-\d{2}$/', 'date_format:Y-m-d'],
@@ -68,8 +68,8 @@ class StoreWorksheetContentRequest extends FormRequest
                 $type = is_string($this->input('type')) ? $this->input('type') : null;
 
                 $this->validateActiveOption($validator, 'app', 'app', 'Apps');
-                if ($this->filled('creative_status')) {
-                    $this->validateActiveOption($validator, 'creative_status', 'creative', 'Status Produksi');
+                if ($this->filled('production_status')) {
+                    $this->validateActiveOption($validator, 'production_status', 'creative', 'Status Produksi');
                 }
 
                 if ($this->filled('priority')) {

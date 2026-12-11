@@ -106,7 +106,7 @@ class CreateKontenModelAlignmentTest extends TestCase
             'production_start_date' => '2026-12-04',
             'talent_status' => 'talent:2',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:2',
+            'production_status' => 'creative:2',
             'marketing_user_id' => $this->marketingAccount->id,
             'pic_account_id' => $this->picAccount->id,
             'pic_division_id' => $this->picAccount->division_id,
@@ -144,7 +144,7 @@ class CreateKontenModelAlignmentTest extends TestCase
             'appOption',
             'talentStatusOption',
             'talentNameOption',
-            'creativeStatusOption',
+            'productionStatusOption',
             'marketingUser',
             'pic',
             'picDivision',
@@ -155,7 +155,7 @@ class CreateKontenModelAlignmentTest extends TestCase
         $this->assertSame('JadiASN', $loaded->appOption->label);
         $this->assertSame('Dijadwalkan', $loaded->talentStatusOption->label);
         $this->assertSame('Talent 1', $loaded->talentNameOption->label);
-        $this->assertSame('Execution', $loaded->creativeStatusOption->label);
+        $this->assertSame('Execution', $loaded->productionStatusOption->label);
 
         $this->assertSame($this->marketingAccount->id, $loaded->marketingUser->id);
         $this->assertSame($this->picAccount->id, $loaded->pic->id);
@@ -192,8 +192,6 @@ class CreateKontenModelAlignmentTest extends TestCase
             'talent_status' => null,
             'talent_name' => null,
             'marketing_user_id' => null,
-            'pic_account_id' => null,
-            'pic_division_id' => null,
             'published_by' => null,
             'published_date' => null,
         ]);
@@ -205,15 +203,13 @@ class CreateKontenModelAlignmentTest extends TestCase
         $this->assertNull($loaded->talentStatusOption);
         $this->assertNull($loaded->talentNameOption);
         $this->assertNull($loaded->marketingUser);
-        $this->assertNull($loaded->pic);
-        $this->assertNull($loaded->picDivision);
         $this->assertNull($loaded->publisher);
         $this->assertCount(0, $loaded->events);
 
         $eventWithoutActor = ContentEvent::factory()->create([
             'content_id' => $content->id,
             'user_id' => null,
-            'field' => 'creative_status',
+            'field' => 'production_status',
             'from_value' => 'creative:1',
             'to_value' => 'creative:2',
             'reason' => null,
@@ -249,7 +245,7 @@ class CreateKontenModelAlignmentTest extends TestCase
             'nonexistent app option' => [['app' => 'app:does-not-exist']],
             'nonexistent talent_status option' => [['talent_status' => 'talent:999']],
             'nonexistent talent_name option' => [['talent_name' => 'talentName:999']],
-            'nonexistent creative_status option' => [['creative_status' => 'creative:999']],
+            'nonexistent production_status option' => [['production_status' => 'creative:999']],
             'nonexistent marketing_user_id account' => [['marketing_user_id' => 999999]],
             'nonexistent pic_account_id account' => [['pic_account_id' => 999999]],
             'nonexistent published_by account' => [['published_by' => 999999]],

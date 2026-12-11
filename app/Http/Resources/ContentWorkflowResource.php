@@ -58,7 +58,7 @@ class ContentWorkflowResource extends JsonResource
             'production_start_date' => $this->production_start_date?->toDateString(),
             'script_due_date' => $this->scriptDueDate(),
             'script_late' => $this->isScriptLate(),
-            'creative_status' => $this->creative_status,
+            'production_status' => $this->production_status,
             'production_done_at' => $this->production_done_at?->toIso8601String(),
             'published_date' => $this->published_date?->toDateString(),
             'published_by' => $this->publisher !== null ? [
@@ -68,10 +68,10 @@ class ContentWorkflowResource extends JsonResource
                 'is_active' => (bool) $this->publisher->is_active,
             ] : null,
             'status_label' => 'Status Produksi',
-            'creative_status_option' => $this->creativeStatusOption !== null ? [
-                'id' => $this->creativeStatusOption->id,
-                'label' => $this->creativeStatusOption->label,
-                'semantic' => $this->creativeStatusOption->semantic,
+            'production_status_option' => $this->productionStatusOption !== null ? [
+                'id' => $this->productionStatusOption->id,
+                'label' => $this->productionStatusOption->label,
+                'semantic' => $this->productionStatusOption->semantic,
             ] : null,
             'assignment_history' => $this->events->map(fn (ContentEvent $event) => [
                 'id' => $event->id,
@@ -95,8 +95,8 @@ class ContentWorkflowResource extends JsonResource
                     'at' => $event->at?->toIso8601String(),
                 ])->values()->all()
                 : [],
-            'creative_status_history' => $this->relationLoaded('creativeStatusEvents')
-                ? $this->getRelation('creativeStatusEvents')->map(fn (ContentEvent $event) => [
+            'production_status_history' => $this->relationLoaded('productionStatusEvents')
+                ? $this->getRelation('productionStatusEvents')->map(fn (ContentEvent $event) => [
                     'id' => $event->id,
                     'field' => $event->field,
                     'from_value' => $event->from_value,

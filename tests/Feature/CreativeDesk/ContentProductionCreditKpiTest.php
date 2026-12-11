@@ -83,20 +83,20 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-11-30',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:4',
+            'production_status' => 'creative:4',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:6',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:6',
             ])
             ->assertOk();
 
         $this->travelTo(CarbonImmutable::create(2026, 12, 4, 14, 0, 0, 'Asia/Jakarta'));
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])
             ->assertOk()
@@ -124,8 +124,8 @@ class ContentProductionCreditKpiTest extends TestCase
 
         // Roll back from Posted to Revision -> Ayu's November credit revoked and PIC unlocked.
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:5',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:5',
             ])
             ->assertOk();
 
@@ -146,8 +146,8 @@ class ContentProductionCreditKpiTest extends TestCase
             ->assertOk();
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])
             ->assertOk();
@@ -172,7 +172,7 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'published_date' => '2026-12-05',
         ]);
 
@@ -200,28 +200,6 @@ class ContentProductionCreditKpiTest extends TestCase
         $this->assertSame($this->creativeDivision->id, $fresh->pic_division_id);
         $this->assertSame($this->creativePicOne->id, $fresh->pic_account_id);
         $this->assertSame(0, ContentEvent::where('content_id', $contentWithPic->id)->count());
-
-        // Posted content with division selected and null account -> changing pic_division_id only returns 422.
-        $contentWithDivisionOnly = Content::factory()->create([
-            'upload_date' => '2026-12-10',
-            'pic_division_id' => $this->creativeDivision->id,
-            'pic_account_id' => null,
-            'creative_status' => 'creative:7',
-            'published_date' => '2026-12-05',
-        ]);
-
-        $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$contentWithDivisionOnly->id}/pic", [
-                'pic_division_id' => $this->marketingDivision->id,
-                'pic_account_id' => null,
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors([
-                'pic_division_id' => 'PIC Produksi dan divisi PIC tidak dapat diubah saat konten berstatus Posted. Ubah status ke Revision terlebih dahulu.',
-            ]);
-
-        $this->assertSame($this->creativeDivision->id, $contentWithDivisionOnly->fresh()->pic_division_id);
-        $this->assertSame(0, ContentEvent::where('content_id', $contentWithDivisionOnly->id)->count());
     }
 
     public function test_resubmitting_same_pic_and_division_while_posted_is_noop_200(): void
@@ -230,7 +208,7 @@ class ContentProductionCreditKpiTest extends TestCase
         $content = Content::factory()->create([
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'published_date' => '2026-12-05',
         ]);
 
@@ -244,22 +222,6 @@ class ContentProductionCreditKpiTest extends TestCase
             ->assertJsonPath('data.pic_account_id', $this->creativePicOne->id);
 
         $this->assertSame(0, ContentEvent::where('content_id', $content->id)->count());
-
-        $emptyPicPosted = Content::factory()->create([
-            'pic_division_id' => null,
-            'pic_account_id' => null,
-            'creative_status' => 'creative:7',
-            'published_date' => '2026-12-05',
-        ]);
-
-        $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$emptyPicPosted->id}/pic", [
-                'pic_division_id' => null,
-                'pic_account_id' => null,
-            ])
-            ->assertOk();
-
-        $this->assertSame(0, ContentEvent::where('content_id', $emptyPicPosted->id)->count());
     }
 
     public function test_changing_pic_while_ready_is_allowed_200(): void
@@ -268,7 +230,7 @@ class ContentProductionCreditKpiTest extends TestCase
         $content = Content::factory()->create([
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $this->actingAs($this->marketingActor)
@@ -289,7 +251,7 @@ class ContentProductionCreditKpiTest extends TestCase
         $archivedPosted = Content::factory()->archived()->create([
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:7',
+            'production_status' => 'creative:7',
             'published_date' => '2026-12-05',
         ]);
 
@@ -314,12 +276,12 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:4',
+            'production_status' => 'creative:4',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:6',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:6',
             ])
             ->assertOk();
 
@@ -341,12 +303,12 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-11-28',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])->assertOk();
 
@@ -383,12 +345,12 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])->assertOk();
 
@@ -414,18 +376,18 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-05',
             ])->assertOk();
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])->assertOk()
             ->assertJsonPath('data.pic_account_id', $this->creativePicOne->id)
@@ -452,20 +414,20 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->marketingDivision->id,
             'pic_account_id' => $this->marketingActor->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $crtContent = Content::factory()->create([
             'upload_date' => '2026-12-11',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         foreach ([$mktContent, $crtContent] as $item) {
             $this->actingAs($this->marketingActor)
-                ->patchJson("/api/creative-desk/contents/{$item->id}/creative-status", [
-                    'creative_status' => 'creative:7',
+                ->patchJson("/api/creative-desk/contents/{$item->id}/production-status", [
+                    'production_status' => 'creative:7',
                     'published_date' => '2026-12-04',
                 ])->assertOk();
         }
@@ -486,33 +448,6 @@ class ContentProductionCreditKpiTest extends TestCase
         $this->assertSame(1, $byAccount[$this->creativePicOne->id]['realization']);
     }
 
-    public function test_posted_without_pic_counts_in_calendar_only_without_individual_credit(): void
-    {
-        // (h) Posted content without PIC adds 1 to calendar and zero individual items.
-        $this->travelTo(CarbonImmutable::create(2026, 12, 4, 10, 0, 0, 'Asia/Jakarta'));
-
-        $content = Content::factory()->create([
-            'upload_date' => '2026-12-10',
-            'pic_division_id' => null,
-            'pic_account_id' => null,
-            'creative_status' => 'creative:6',
-        ]);
-
-        $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
-                'published_date' => '2026-12-04',
-            ])->assertOk();
-
-        $kpi = $this->actingAs($this->marketingActor)
-            ->getJson('/api/creative-desk/dashboard/kpi?month=2026-12')
-            ->assertOk()
-            ->json('data');
-
-        $this->assertSame(1, $kpi['calendar']['realization']);
-        $this->assertSame([], $kpi['individual']);
-    }
-
     public function test_kpi_pic_ids_and_division_ids_filters_use_content_pic_columns(): void
     {
         // (i) pic_ids[] & division_ids[] filter realization by contents.pic_account_id / contents.pic_division_id.
@@ -522,12 +457,12 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-10',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-04',
             ])->assertOk();
 
@@ -565,12 +500,12 @@ class ContentProductionCreditKpiTest extends TestCase
             'upload_date' => '2026-12-12',
             'pic_division_id' => $this->creativeDivision->id,
             'pic_account_id' => $this->creativePicOne->id,
-            'creative_status' => 'creative:6',
+            'production_status' => 'creative:6',
         ]);
 
         $postedData = $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-05',
             ])
             ->assertOk()
@@ -582,18 +517,18 @@ class ContentProductionCreditKpiTest extends TestCase
         $this->assertArrayNotHasKey('credited_division', $postedData);
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:5',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:5',
             ])->assertOk();
 
         $this->actingAs($this->marketingActor)
-            ->patchJson("/api/creative-desk/contents/{$content->id}/creative-status", [
-                'creative_status' => 'creative:7',
+            ->patchJson("/api/creative-desk/contents/{$content->id}/production-status", [
+                'production_status' => 'creative:7',
                 'published_date' => '2026-12-05',
             ])->assertOk();
 
         $this->assertSame(0, ContentEvent::where('content_id', $content->id)->where('field', 'credited_account_id')->count());
-        $this->assertSame(3, ContentEvent::where('content_id', $content->id)->where('field', 'creative_status')->count());
+        $this->assertSame(3, ContentEvent::where('content_id', $content->id)->where('field', 'production_status')->count());
 
         $kpi = $this->actingAs($this->marketingActor)
             ->getJson('/api/creative-desk/dashboard/kpi?month=2026-12')

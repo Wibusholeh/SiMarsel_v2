@@ -38,12 +38,12 @@ class CreativeDeskDashboardProductionQueueService
             $this->repository->contentsQuery($filter, dateColumn: null),
         );
 
-        // Group by creative_status in SQL so unique content IDs are counted once without joining options/events.
+        // Group by production_status in SQL so unique content IDs are counted once without joining options/events.
         $buckets = $this->repository
             ->applyUploadDatePeriodWithCreatedFallback($query, $filter)
-            ->select(['contents.creative_status'])
+            ->select(['contents.production_status'])
             ->selectRaw('COUNT(DISTINCT contents.id) as total')
-            ->groupBy('contents.creative_status')
+            ->groupBy('contents.production_status')
             ->get();
 
         $counts = [
@@ -57,7 +57,7 @@ class CreativeDeskDashboardProductionQueueService
 
         foreach ($buckets as $bucket) {
             $rowTotal = (int) $bucket->total;
-            $creativeSemantic = $semantics[CreativeDeskDashboardFilter::OPTION_KEY_STATUS][(string) $bucket->creative_status] ?? null;
+            $creativeSemantic = $semantics[CreativeDeskDashboardFilter::OPTION_KEY_STATUS][(string) $bucket->production_status] ?? null;
 
             $groupKey = $this->classify($creativeSemantic);
 
@@ -129,7 +129,7 @@ class CreativeDeskDashboardProductionQueueService
     }
 
     /**
-     * Mutually exclusive stage mapping by creative_status semantic; Posted is excluded, unknown returns null (unmapped).
+     * Mutually exclusive stage mapping by production_status semantic; Posted is excluded, unknown returns null (unmapped).
      */
     private function classify(?string $creativeSemantic): ?string
     {

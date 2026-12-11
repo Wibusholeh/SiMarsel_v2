@@ -183,7 +183,8 @@ class CreativeDeskDashboardFilterTest extends TestCase
         ], $statusIds);
         $this->assertSame('Status Produksi', $data['status_label']);
 
-        $this->assertSame([], $data['divisions']);
+        // contents.pic_division_id is required, so the only division listed is the one the content uses.
+        $this->assertSame(['CRT'], array_column($data['divisions'], 'code_division'));
 
         $picsById = collect($data['pics'])->keyBy('id');
         $this->assertTrue($picsById->has($this->admin->id));
@@ -547,7 +548,7 @@ class CreativeDeskDashboardFilterTest extends TestCase
             'title' => 'Konten aktif creative',
             'app' => 'app:1',
             'type' => 'Video',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $activeCreative->id,
             'pic_division_id' => $creative->id,
         ]);
@@ -556,7 +557,7 @@ class CreativeDeskDashboardFilterTest extends TestCase
             'title' => 'Konten nonaktif creative',
             'app' => 'app:1',
             'type' => 'Video',
-            'creative_status' => 'creative:2',
+            'production_status' => 'creative:2',
             'pic_account_id' => $inactiveCreative->id,
             'pic_division_id' => $creative->id,
         ]);
@@ -565,16 +566,9 @@ class CreativeDeskDashboardFilterTest extends TestCase
             'title' => 'Konten tanpa divisi',
             'app' => 'app:1',
             'type' => 'Video',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'pic_account_id' => $noDivisionPic->id,
-        ]);
-
-        $contentUnassigned = $this->insertContent([
-            'title' => 'Konten tanpa pic',
-            'app' => 'app:1',
-            'type' => 'Video',
-            'creative_status' => 'creative:1',
-            'pic_account_id' => null,
+            'pic_division_id' => $marketing->id,
         ]);
 
         // Multiple events on the same content to verify content queries never duplicate rows.
@@ -582,7 +576,7 @@ class CreativeDeskDashboardFilterTest extends TestCase
             [
                 'content_id' => $contentActive,
                 'user_id' => $marketingOne->id,
-                'field' => 'creative_status',
+                'field' => 'production_status',
                 'from_value' => 'creative:1',
                 'to_value' => 'creative:2',
                 'reason' => null,
@@ -610,18 +604,18 @@ class CreativeDeskDashboardFilterTest extends TestCase
 
         $repository = app(CreativeDeskDashboardRepository::class);
 
-        // Unfiltered November: 1 calendar plan (amount=5), 4 kpi rows (sum=10), 4 contents (including inactive and unassigned).
+        // Unfiltered November: 1 calendar plan (amount=5), 4 kpi rows (sum=10), 3 contents (including inactive).
         $allFilter = CreativeDeskDashboardFilter::month('2026-11');
         $this->assertSame(1, $repository->calendarPlansQuery($allFilter)->count());
         $this->assertSame(5, (int) $repository->calendarPlansQuery($allFilter)->sum('amount'));
         $this->assertSame(4, $repository->kpisQuery($allFilter)->count());
         $this->assertSame(10, (int) $repository->kpisQuery($allFilter)->sum('amount'));
         $this->assertSame(
-            [$contentActive, $contentInactive, $contentNoDivision, $contentUnassigned],
+            [$contentActive, $contentInactive, $contentNoDivision],
             $repository->contentsQuery($allFilter)->orderBy('id')->pluck('id')->all(),
         );
 
-        // Division filter CRT: retains active AND inactive CRT accounts, excludes NULL division and unassigned PIC.
+        // Division filter CRT follows contents.pic_division_id: retains active AND inactive CRT PICs, excludes the MKT content.
         // calendar_plans stays unaffected (still 1 row, amount=5) because it has no division dimension.
         $crtFilter = CreativeDeskDashboardFilter::month('2026-11', divisionIds: [$creative->id]);
         $this->assertSame(
@@ -758,10 +752,11 @@ class CreativeDeskDashboardFilterTest extends TestCase
             'upload_date' => '2026-11-20',
             'talent_status' => 'talent:1',
             'talent_name' => 'talentName:1',
-            'creative_status' => 'creative:1',
+            'production_status' => 'creative:1',
             'priority' => 'priority:1',
             'marketing_user_id' => $this->admin->id,
             'pic_account_id' => $this->employee->id,
+            'pic_division_id' => Division::firstOrCreate(['code_division' => Division::CODE_CREATIVE], ['name' => 'Creative'])->id,
             'archived' => false,
             'revision' => 1,
             'created_at' => now(),

@@ -81,8 +81,8 @@ export function toWorksheetQuery(params = {}) {
         query.append('pic_ids[]', String(picId));
     }
 
-    if (CONTRIBUTION_METRICS.includes(params.editor_metric)) {
-        query.set('editor_metric', params.editor_metric);
+    if (CONTRIBUTION_METRICS.includes(params.pic_metric)) {
+        query.set('pic_metric', params.pic_metric);
     }
 
     if (isMonth(params.month) && !params.date_from && !params.date_to) {
@@ -162,19 +162,31 @@ export function buildQueueDeepLink(group, globalFilter = {}) {
     return finalize({ queue_group: key, ...periodParams(globalFilter), ...dimensionParams(globalFilter) });
 }
 
-// SAV-8 (SAV-29): PIC Produksi contribution metric -> Worksheet deep-link for one PIC Produksi (accounts.id).
-// editor_metric ('assigned' | 'completed') follows the drilldown context of the SAV-29 contract (#201).
-// Proposal until SAV-29 publishes its response: built from the row's accounts.id and the active global
-// filter only. The clicked PIC replaces any global pic_ids[]; division_ids[] is never inferred from the row.
+// SAV-8 (SAV-29): one PIC Produksi contribution row -> Worksheet deep-link. A row is one PIC (accounts.id) in
+// one content division (contents.pic_division_id), so both ids replace the global PIC/division filters and
+// the Worksheet shows that row's contents, not every content of the PIC. pic_metric ('assigned' | 'completed')
+// selects the metric; the Worksheet backend applies its rule. statuses[] is not forwarded: the contribution
+// endpoint ignores it, so sending it would make the Worksheet count differ from the row.
 export function buildPicContributionDeepLink(contribution, globalFilter = {}) {
-    if (!contribution || !CONTRIBUTION_METRICS.includes(contribution.metric) || !isPositiveInt(contribution.accountId)) {
+    if (
+        !contribution
+        || !CONTRIBUTION_METRICS.includes(contribution.metric)
+        || !isPositiveInt(contribution.accountId)
+        || !isPositiveInt(contribution.divisionId)
+    ) {
         return null;
     }
 
+    const dimensions = dimensionParams(globalFilter);
+    delete dimensions.statuses;
+    delete dimensions.pic_ids;
+    delete dimensions.division_ids;
+
     return finalize({
-        ...dimensionParams(globalFilter),
+        ...dimensions,
         pic_ids: [contribution.accountId],
-        editor_metric: contribution.metric,
+        division_ids: [contribution.divisionId],
+        pic_metric: contribution.metric,
         ...periodParams(globalFilter),
     });
 }

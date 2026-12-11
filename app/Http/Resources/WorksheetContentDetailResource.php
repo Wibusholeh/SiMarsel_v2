@@ -19,7 +19,7 @@ class WorksheetContentDetailResource extends WorksheetContentResource
             ...parent::toArray($request),
             'assignment_history' => $workflow['assignment_history'],
             'deadline_history' => $workflow['deadline_history'],
-            'creative_status_history' => $workflow['creative_status_history'],
+            'production_status_history' => $workflow['production_status_history'],
             'published_date_history' => $workflow['published_date_history'],
         ];
     }

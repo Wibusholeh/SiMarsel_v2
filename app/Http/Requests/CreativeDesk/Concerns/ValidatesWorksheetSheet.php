@@ -30,9 +30,9 @@ trait ValidatesWorksheetSheet
         'link' => 'PATCH /api/creative-desk/contents/{content}/result-link',
         'link_at' => 'PATCH /api/creative-desk/contents/{content}/result-link',
         'upload_date' => 'PATCH /api/creative-desk/contents/{content}/deadline',
-        'creative_status' => 'PATCH /api/creative-desk/contents/{content}/creative-status',
+        'production_status' => 'PATCH /api/creative-desk/contents/{content}/production-status',
         'talent_status' => 'PATCH /api/creative-desk/contents/{content}/talent-status',
-        'published_date' => 'PATCH /api/creative-desk/contents/{content}/creative-status',
+        'published_date' => 'PATCH /api/creative-desk/contents/{content}/production-status',
     ];
 
     /**

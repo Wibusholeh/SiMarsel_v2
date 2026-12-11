@@ -31,7 +31,7 @@ class WorksheetContentService
     ];
 
     /**
-     * Status Produksi semantics owned by PATCH /creative-status because they set production_done_at, published_date, and KPI credit.
+     * Status Produksi semantics owned by PATCH /production-status because they set production_done_at, published_date, and KPI credit.
      *
      * @var list<string>
      */
@@ -68,7 +68,7 @@ class WorksheetContentService
         if ($deadline !== null) {
             $this->applyDeadlineLink($query, $deadline, $deadlinePeriod);
         } elseif ($queueGroup !== null) {
-            $query->whereIn('contents.creative_status', $this->queueService->statusOptionIdsForGroup($queueGroup));
+            $query->whereIn('contents.production_status', $this->queueService->statusOptionIdsForGroup($queueGroup));
             $this->dashboardRepository->applyUploadDatePeriodWithCreatedFallback($query->getQuery(), $filter);
         } else {
             $query->where('contents.created_date', '>=', $filter->dateFrom());
@@ -82,7 +82,7 @@ class WorksheetContentService
         $query
             ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
             ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
-            ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.creative_status', $filter->statuses))
+            ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.production_status', $filter->statuses))
             ->when($filter->picIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_account_id', $filter->picIds))
             ->when($filter->divisionIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_division_id', $filter->divisionIds));
 
@@ -120,7 +120,7 @@ class WorksheetContentService
             'appOption',
             'talentStatusOption',
             'talentNameOption',
-            'creativeStatusOption',
+            'productionStatusOption',
             'marketingUser',
             'pic.division',
             'picDivision',
@@ -163,8 +163,8 @@ class WorksheetContentService
     {
         $type = (string) $data['type'];
 
-        $creativeStatus = $this->initialOptionId('creative', 'creative_status', $data['creative_status'] ?? null, 'Script');
-        $creativeSemantic = $this->assertInitialCreativeStatusAllowed($creativeStatus);
+        $productionStatus = $this->initialOptionId('creative', 'production_status', $data['production_status'] ?? null, 'Script');
+        $creativeSemantic = $this->assertInitialProductionStatusAllowed($productionStatus);
 
         $attributes = [
             'title' => trim((string) $data['title']),
@@ -174,7 +174,7 @@ class WorksheetContentService
             'created_date' => $data['created_date']
                 ?? CarbonImmutable::now(CreativeDeskDashboardFilter::TIMEZONE)->toDateString(),
             'production_start_date' => $data['production_start_date'] ?? null,
-            'creative_status' => $creativeStatus,
+            'production_status' => $productionStatus,
             'pic_account_id' => (int) $data['pic_account_id'],
             'pic_division_id' => (int) $data['pic_division_id'],
             'talent_status' => $data['talent_status'] ?? null,
@@ -255,16 +255,16 @@ class WorksheetContentService
     /**
      * A new content may start at any Status Produksi except Ready/Posted, which belong to the status endpoint.
      */
-    private function assertInitialCreativeStatusAllowed(string $creativeStatus): ?string
+    private function assertInitialProductionStatusAllowed(string $productionStatus): ?string
     {
         $semantic = Option::query()
             ->where('key', 'creative')
-            ->where('id', $creativeStatus)
+            ->where('id', $productionStatus)
             ->value('semantic');
 
         if (in_array((string) $semantic, self::STATUS_ENDPOINT_ONLY_SEMANTICS, true)) {
             throw ValidationException::withMessages([
-                'creative_status' => ['Konten baru tidak dapat langsung berstatus Ready atau Posted; ubah lewat PATCH /api/creative-desk/contents/{content}/creative-status.'],
+                'production_status' => ['Konten baru tidak dapat langsung berstatus Ready atau Posted; ubah lewat PATCH /api/creative-desk/contents/{content}/production-status.'],
             ]);
         }
 

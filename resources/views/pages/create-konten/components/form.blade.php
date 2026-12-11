@@ -78,13 +78,13 @@
                     {{-- Tile 1: Editor & Divisi --}}
                     <div class="relative rounded-xl border border-tile-line bg-tile p-3" @click.outside="if (openMenu === 'form-editor') openMenu = null">
                         <div class="flex items-center justify-between gap-2">
-                            <p class="text-[11px] text-tile-label">Editor &amp; Divisi</p>
+                            <p class="text-[11px] text-tile-label">PIC Produksi &amp; Divisi</p>
                             <button
                                 type="button"
                                 @click="toggleMenu('form-editor')"
                                 :aria-expanded="openMenu === 'form-editor'"
                                 aria-haspopup="listbox"
-                                aria-label="Pilih Editor pada Edit Konten"
+                                aria-label="Pilih PIC Produksi pada Edit Konten"
                                 class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition-colors"
                                 :class="darkMode ? 'text-[#8FB0D6] hover:bg-white/10' : 'text-[#3D5A80] hover:bg-black/5'"
                             >
@@ -121,14 +121,31 @@
                             class="absolute left-0 z-40 mt-2 w-64 rounded-[10px] border border-tile-line p-[6px] shadow-[0_12px_32px_rgba(23,33,43,0.16)] max-sm:w-full"
                             :class="darkMode ? 'bg-[#141B23]' : 'bg-white'"
                             role="listbox"
-                            aria-label="Daftar Kandidat Editor"
+                            aria-label="Daftar Kandidat PIC Produksi"
                         >
-                            <template x-if="editorCandidates.length === 0">
+                            <template x-if="editorCandidatesLoading">
                                 <p class="px-2.5 py-3 text-center text-xs text-tile-sub">
-                                    Tidak ada kandidat Editor yang tersedia
+                                    Memuat kandidat PIC Produksi...
                                 </p>
                             </template>
-                            <div x-show="editorCandidates.length > 0" class="max-h-[210px] space-y-0.5 overflow-y-auto">
+                            <template x-if="!editorCandidatesLoading && editorCandidatesError">
+                                <div class="px-2.5 py-3 text-center text-xs text-[#DC2626]">
+                                    <p x-text="editorCandidatesError"></p>
+                                    <button
+                                        type="button"
+                                        @click="loadEditorCandidates()"
+                                        class="mt-1.5 rounded-md border border-[#FCA5A5] px-2 py-0.5 text-[11px] font-semibold"
+                                    >
+                                        Coba lagi
+                                    </button>
+                                </div>
+                            </template>
+                            <template x-if="!editorCandidatesLoading && !editorCandidatesError && editorCandidates.length === 0">
+                                <p class="px-2.5 py-3 text-center text-xs text-tile-sub">
+                                    Tidak ada kandidat PIC Produksi yang tersedia
+                                </p>
+                            </template>
+                            <div x-show="!editorCandidatesLoading && !editorCandidatesError && editorCandidates.length > 0" class="max-h-[210px] space-y-0.5 overflow-y-auto">
                                 <template x-for="ed in editorCandidates" :key="ed.id">
                                     <button
                                         type="button"
@@ -151,19 +168,6 @@
                                         ></span>
                                     </button>
                                 </template>
-                            </div>
-                            <div x-show="form.editor_account_id !== null" class="mt-1 border-t border-tile-line pt-1">
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected="false"
-                                    @click="selectFormField('editor_account_id', null)"
-                                    class="grid w-full grid-cols-[16px_minmax(0,1fr)] items-center gap-2 rounded-[7px] px-2 py-[7px] text-left text-[13px] font-medium text-[#DC2626] transition-colors"
-                                    :class="darkMode ? 'hover:bg-[#1B232C]' : 'hover:bg-[#F5F7FA]'"
-                                >
-                                    <x-icon name="user-minus" class="size-4" aria-hidden="true" />
-                                    <span>Kosongkan penugasan</span>
-                                </button>
                             </div>
                         </div>
                     </div>
@@ -269,36 +273,139 @@
                     </div>
 
                     {{-- Tile 3: Status Produksi --}}
-                    <div class="relative rounded-xl border border-tile-line bg-tile p-3" @click.outside="if (openMenu === 'form-creative-status') openMenu = null">
+                    <div class="relative rounded-xl border border-tile-line bg-tile p-3" @click.outside="if (openMenu === 'form-production-status') openMenu = null">
                         <div class="flex items-center justify-between gap-2">
                             <p class="text-[11px] text-tile-label">Status Produksi</p>
                             <button
                                 type="button"
-                                @click="toggleMenu('form-creative-status')"
-                                :aria-expanded="openMenu === 'form-creative-status'"
+                                @click="toggleMenu('form-production-status')"
+                                :aria-expanded="openMenu === 'form-production-status'"
                                 aria-haspopup="listbox"
                                 aria-label="Pilih Status Produksi pada Edit Konten"
                                 class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition-colors"
                                 :class="darkMode ? 'text-[#8FB0D6] hover:bg-white/10' : 'text-[#3D5A80] hover:bg-black/5'"
                             >
                                 <span>Ubah</span>
-                                <svg class="size-3 transition-transform duration-150" :class="openMenu === 'form-creative-status' ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                <svg class="size-3 transition-transform duration-150" :class="openMenu === 'form-production-status' ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                             </button>
                         </div>
-                        <p class="mt-1 text-sm font-medium" x-text="creativeStatusObj(form.creative_status).label"></p>
+                        <p class="mt-1 text-sm font-medium" x-text="productionStatusObj(form.production_status).label"></p>
                         <div class="mt-1.5 flex items-center gap-1" aria-hidden="true">
                             <template x-for="dot in 7" :key="'fst-' + dot">
                                 <span
                                     class="size-1.5 rounded-full"
-                                    :class="dot <= creativeStatusObj(form.creative_status).stage
-                                        ? (creativeStatusObj(form.creative_status).semantic === 'danger' ? 'bg-[#DC2626]' : 'bg-[#3D5A80]')
+                                    :class="dot <= productionStatusObj(form.production_status).stage
+                                        ? (productionStatusObj(form.production_status).semantic === 'danger' ? 'bg-[#DC2626]' : 'bg-[#3D5A80]')
                                         : (darkMode ? 'bg-[#334155]' : 'bg-[#CBD5E1]')"
                                 ></span>
                             </template>
                         </div>
+                        {{-- Tanggal tayang wajib saat Posted (Mini Calendar Popover, sama dengan Deadline) --}}
+                        <div
+                            x-show="formNeedsPublishedDate"
+                            x-cloak
+                            class="relative mt-2.5"
+                            @click.outside="if (openMenu === 'form-published-date') openMenu = null"
+                        >
+                            <p class="mb-1 text-[11px] text-tile-label">Tanggal tayang (WIB) <span class="text-[#DC2626]">*</span></p>
+                            <button
+                                id="ck-edit-published-date"
+                                type="button"
+                                @click="openPublishedDatePicker()"
+                                :aria-expanded="openMenu === 'form-published-date'"
+                                aria-haspopup="dialog"
+                                aria-label="Pilih tanggal tayang"
+                                class="flex h-9 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-left text-[13px] transition-colors focus:border-[#3D5A80] focus:outline-none"
+                                :class="[
+                                    darkMode ? 'border-field-line bg-field text-[#E8EDF2]' : 'border-field-line bg-field text-[#17212B]',
+                                    openMenu === 'form-published-date' ? 'border-[#3D5A80]' : '',
+                                    formErrors.published_date ? 'border-[#DC2626]' : ''
+                                ]"
+                            >
+                                <span class="inline-flex min-w-0 items-center gap-2">
+                                    <x-icon name="calendar" class="size-4 shrink-0 text-tile-sub" />
+                                    <span class="truncate" :class="!form.published_date ? 'text-tile-sub' : ''" x-text="form.published_date ? readableDate(form.published_date) : 'Pilih tanggal tayang'"></span>
+                                </span>
+                                <x-icon name="chevron-down" class="size-4 shrink-0 text-tile-sub transition-transform duration-150" ::class="openMenu === 'form-published-date' ? 'rotate-180' : ''" />
+                            </button>
+
+                            <div
+                                x-show="openMenu === 'form-published-date'"
+                                x-cloak
+                                x-transition:enter="transition ease-[cubic-bezier(0.16,1,0.3,1)] duration-150 origin-top-left"
+                                x-transition:enter-start="opacity-0 scale-[0.96] -translate-y-1"
+                                x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                                x-transition:leave="transition ease-in duration-100 origin-top-left"
+                                x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                                x-transition:leave-end="opacity-0 scale-[0.96] -translate-y-1"
+                                class="absolute left-0 z-40 mt-1.5 w-[280px] max-w-[90vw] overflow-hidden rounded-[10px] border border-tile-line shadow-[0_12px_32px_rgba(23,33,43,0.16)] max-sm:w-full max-sm:max-w-none"
+                                :class="darkMode ? 'bg-[#141B23]' : 'bg-white'"
+                            >
+                                <div class="p-3">
+                                    <div class="mb-2.5 flex items-center justify-between">
+                                        <button
+                                            type="button"
+                                            @click="shiftCalendarMonth(-1)"
+                                            aria-label="Bulan sebelumnya"
+                                            class="inline-grid size-7 place-items-center rounded-md text-tile-sub transition-colors"
+                                            :class="darkMode ? 'hover:bg-[#1B232C] hover:text-[#E8EDF2]' : 'hover:bg-[#F5F7FA] hover:text-[#17212B]'"
+                                        >
+                                            <x-icon name="chevron-left" class="size-4" />
+                                        </button>
+                                        <span class="text-xs font-semibold" x-text="calendarMonthLabel"></span>
+                                        <button
+                                            type="button"
+                                            @click="shiftCalendarMonth(1)"
+                                            aria-label="Bulan berikutnya"
+                                            class="inline-grid size-7 place-items-center rounded-md text-tile-sub transition-colors"
+                                            :class="darkMode ? 'hover:bg-[#1B232C] hover:text-[#E8EDF2]' : 'hover:bg-[#F5F7FA] hover:text-[#17212B]'"
+                                        >
+                                            <x-icon name="chevron-right" class="size-4" />
+                                        </button>
+                                    </div>
+
+                                    <div class="mb-1.5 grid grid-cols-7 text-center text-[10px] font-medium text-tile-sub">
+                                        <span>Sn</span><span>Sl</span><span>Rb</span><span>Km</span><span>Jm</span><span>Sb</span><span>Mg</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-7 gap-0.5 text-center text-xs tabular-nums">
+                                        <template x-for="blank in calendarLeadingBlanks" :key="'pb-' + blank">
+                                            <span></span>
+                                        </template>
+                                        <template x-for="cell in calendarDays" :key="'pd-' + cell.iso">
+                                            <button
+                                                type="button"
+                                                @click="pickPublishedDate(cell.iso)"
+                                                :disabled="cell.iso > publishedDateMax"
+                                                class="inline-flex h-7 items-center justify-center rounded-md text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-35"
+                                                :class="form.published_date === cell.iso
+                                                    ? (darkMode ? 'bg-[#8FB0D6] text-[#151B22] font-bold' : 'bg-[#3D5A80] text-white font-bold')
+                                                    : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
+                                                x-text="cell.day"
+                                            ></button>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between border-t border-tile-line bg-tile px-3 py-2 text-[11px]">
+                                    <span class="text-tile-sub">Zona waktu WIB · maks. hari ini</span>
+                                    <button
+                                        type="button"
+                                        @click="pickPublishedDate(publishedDateMax)"
+                                        class="font-semibold hover:underline"
+                                        :class="darkMode ? 'text-[#8FB0D6]' : 'text-[#3D5A80]'"
+                                    >
+                                        Hari ini
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p x-show="!formErrors.published_date" class="mt-1 text-[11px] text-tile-sub">Otomatis hari ini saat status diubah ke Posted. Bisa diubah.</p>
+                            <p x-show="formErrors.published_date" x-cloak class="mt-1 text-[11px] text-[#DC2626]" x-text="formErrors.published_date"></p>
+                        </div>
 
                         <div
-                            x-show="openMenu === 'form-creative-status'"
+                            x-show="openMenu === 'form-production-status'"
                             x-cloak
                             x-transition:enter="transition ease-[cubic-bezier(0.16,1,0.3,1)] duration-150 origin-top-left"
                             x-transition:enter-start="opacity-0 scale-[0.96] -translate-y-1"
@@ -312,19 +419,19 @@
                             aria-label="Daftar Status Produksi"
                         >
                             <div class="space-y-0.5">
-                                <template x-for="st in options.creativeStatuses" :key="st.id">
+                                <template x-for="st in options.productionStatuses" :key="st.id">
                                     <button
                                         type="button"
                                         role="option"
-                                        :aria-selected="form.creative_status === st.id"
-                                        @click="selectFormField('creative_status', st.id)"
+                                        :aria-selected="form.production_status === st.id"
+                                        @click="selectFormField('production_status', st.id)"
                                         class="grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2 rounded-[7px] px-2 py-[7px] text-left transition-colors"
-                                        :class="form.creative_status === st.id
+                                        :class="form.production_status === st.id
                                             ? 'bg-tile font-medium'
                                             : (darkMode ? 'text-[#E8EDF2] hover:bg-[#1B232C]' : 'text-[#17212B] hover:bg-[#F5F7FA]')"
                                     >
                                         <span class="flex size-4 items-center justify-center">
-                                            <x-icon name="check" x-show="form.creative_status === st.id" class="size-3.5" aria-hidden="true" />
+                                            <x-icon name="check" x-show="form.production_status === st.id" class="size-3.5" aria-hidden="true" />
                                         </span>
                                         <span class="truncate text-[13px]" x-text="st.label"></span>
                                         <span class="inline-flex items-center gap-0.5" aria-hidden="true">

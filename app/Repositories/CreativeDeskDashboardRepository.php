@@ -60,7 +60,7 @@ class CreativeDeskDashboardRepository
     }
 
     /**
-     * Active Status Produksi options from options(key=creative) for contents.creative_status.
+     * Active Status Produksi options from options(key=creative) for contents.production_status.
      *
      * @return Collection<int, object>
      */
@@ -307,7 +307,7 @@ class CreativeDeskDashboardRepository
         $postedIds = $this->postedStatusOptionIds();
 
         if ($postedIds !== []) {
-            $query->whereNotIn('contents.creative_status', $postedIds);
+            $query->whereNotIn('contents.production_status', $postedIds);
         }
 
         return $query;
@@ -343,7 +343,7 @@ class CreativeDeskDashboardRepository
     }
 
     /**
-     * Filtered base query for KPI realization on contents without creative_status distortion.
+     * Filtered base query for KPI realization on contents without production_status distortion.
      * Includes archived Posted contents, requires non-null $dateColumn in period, and when $staffColumn
      * is given, applies pic_ids and division_ids to contents.pic_account_id and contents.pic_division_id.
      */
@@ -376,6 +376,47 @@ class CreativeDeskDashboardRepository
         return $query;
     }
 
+    /**
+     * PIC Produksi assignment events (events.field = pic_account_id) in the period joined 1:1 to their content.
+     * pic_ids applies to the assigned account (events.to_value), not the current PIC; division_ids applies to
+     * contents.pic_division_id. Archived contents stay in because the assignment already happened.
+     */
+    public function picAssignmentEventsQuery(CreativeDeskDashboardFilter $filter): Builder
+    {
+        $query = DB::table('events')
+            ->join('contents', 'contents.id', '=', 'events.content_id')
+            ->where('events.field', 'pic_account_id')
+            ->whereNotNull('events.to_value');
+
+        $this->applyDateTimePeriod($query, 'events.at', $filter);
+
+        return $query
+            ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
+            ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
+            ->when($filter->picIds !== [], fn (Builder $q) => $q->whereIn('events.to_value', array_map('strval', $filter->picIds)))
+            ->when($filter->divisionIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_division_id', $filter->divisionIds));
+    }
+
+    /**
+     * Contents (upload_date in period, created_date fallback) whose current PIC has no matching assignment event,
+     * so they cannot appear in an assignment count. Reported instead of rebuilt from the current PIC.
+     */
+    public function countContentsWithoutPicAssignmentHistory(CreativeDeskDashboardFilter $filter): int
+    {
+        $query = DB::table('contents')
+            ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
+            ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
+            ->when($filter->picIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_account_id', $filter->picIds))
+            ->when($filter->divisionIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_division_id', $filter->divisionIds))
+            ->whereNotExists(fn (Builder $q) => $q->selectRaw('1')
+                ->from('events')
+                ->whereColumn('events.content_id', 'contents.id')
+                ->where('events.field', 'pic_account_id')
+                ->whereColumn('events.to_value', 'contents.pic_account_id'));
+
+        return $this->applyUploadDatePeriodWithCreatedFallback($query, $filter)->count();
+    }
+
     private function applyContentPeriod(Builder $query, string $dateColumn, CreativeDeskDashboardFilter $filter): void
     {
         if (in_array($dateColumn, self::CONTENT_DATE_COLUMNS, true)) {
@@ -398,7 +439,7 @@ class CreativeDeskDashboardRepository
         return $query
             ->when($filter->apps !== [], fn (Builder $q) => $q->whereIn('contents.app', $filter->apps))
             ->when($filter->types !== [], fn (Builder $q) => $q->whereIn('contents.type', $filter->types))
-            ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.creative_status', $filter->statuses))
+            ->when($filter->statuses !== [], fn (Builder $q) => $q->whereIn('contents.production_status', $filter->statuses))
             ->when($filter->picIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_account_id', $filter->picIds))
             ->when($filter->divisionIds !== [], fn (Builder $q) => $q->whereIn('contents.pic_division_id', $filter->divisionIds));
     }

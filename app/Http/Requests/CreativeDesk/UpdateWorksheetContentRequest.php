@@ -68,7 +68,7 @@ class UpdateWorksheetContentRequest extends FormRequest
                     'link',
                     'link_at',
                     'upload_date',
-                    'creative_status',
+                    'production_status',
                     'talent_status',
                 ]);
 

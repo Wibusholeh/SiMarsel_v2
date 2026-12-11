@@ -1,4 +1,4 @@
-import { CONTENT_TYPES } from './fixtures.js';
+import { CONTENT_TYPES, INITIAL_OPTIONS } from './fixtures.js';
 
 export function defaultFilters() {
     return {
@@ -6,7 +6,7 @@ export function defaultFilters() {
         search: '',
         app: 'all',
         period: '2026-11',
-        creativeStatus: 'all',
+        productionStatus: 'all',
         editorId: 'all',
         divisionId: 'all',
         deadline: 'all',
@@ -29,7 +29,10 @@ export function createEmptyForm(type = 'Video') {
         original_upload_date: null,
         deadline_reason: '',
         editor_account_id: null,
-        creative_status: 'creative:1',
+        production_status: 'creative:1',
+        original_production_status: null,
+        published_date: '',
+        original_published_date: '',
         link: '',
         notes: '',
         talent_name: safeType === 'Video' ? 'talentName:1' : null,
@@ -106,7 +109,10 @@ export function contentToForm(content) {
     form.original_upload_date = content.upload_date ?? null;
     form.deadline_reason = '';
     form.editor_account_id = content.editor_account_id ?? null;
-    form.creative_status = content.creative_status ?? 'creative:1';
+    form.production_status = content.production_status ?? 'creative:1';
+    form.original_production_status = form.production_status;
+    form.published_date = content.published_date ?? '';
+    form.original_published_date = form.published_date;
     form.link = content.link ?? '';
     form.notes = content.notes ?? '';
     form.talent_status = content.talent_status ?? null;
@@ -161,6 +167,17 @@ export function validateContentForm(form) {
         const linkError = validateResultLink(form.link);
         if (linkError) {
             errors.link = linkError;
+        }
+        // Validate on entering Posted, or when the date of an already-Posted content was changed.
+        const publishedDateChanged = (form.published_date || '') !== (form.original_published_date || '');
+        if (
+            form.production_status === POSTED_STATUS_ID
+            && (form.original_production_status !== POSTED_STATUS_ID || publishedDateChanged)
+        ) {
+            const publishedError = validatePublishedDate(form.published_date);
+            if (publishedError) {
+                errors.published_date = publishedError;
+            }
         }
         if (form.original_upload_date && form.upload_date !== form.original_upload_date) {
             const deadlineCheck = validateDeadlineChange(
@@ -316,7 +333,7 @@ export function filterContents(contents, filters, editors) {
         if (filters.app !== 'all' && item.app !== filters.app) {
             return false;
         }
-        if (filters.creativeStatus !== 'all' && item.creative_status !== filters.creativeStatus) {
+        if (filters.productionStatus !== 'all' && item.production_status !== filters.productionStatus) {
             return false;
         }
         if (filters.editorId !== 'all' && String(item.editor_account_id ?? '') !== String(filters.editorId)) {
@@ -348,7 +365,7 @@ export function hasActiveFilters(filters) {
         filters.type !== defaults.type ||
         String(filters.search ?? '').trim() !== '' ||
         filters.app !== defaults.app ||
-        filters.creativeStatus !== defaults.creativeStatus ||
+        filters.productionStatus !== defaults.productionStatus ||
         filters.editorId !== defaults.editorId ||
         filters.divisionId !== defaults.divisionId ||
         filters.deadline !== defaults.deadline
@@ -416,7 +433,7 @@ export function applyResultLink(content, link, timestamp = null) {
     };
 }
 
-export function applyCreativeStatus(content, statusId, statuses = []) {
+export function applyProductionStatus(content, statusId, statuses = []) {
     if (!content) {
         return content;
     }
@@ -424,7 +441,7 @@ export function applyCreativeStatus(content, statusId, statuses = []) {
     if (!valid) {
         return content;
     }
-    return { ...content, creative_status: statusId };
+    return { ...content, production_status: statusId };
 }
 
 export function applyTalentUpdate(content, talentName, talentStatus) {
@@ -465,11 +482,28 @@ export function getTodayWibDate(now = new Date()) {
     return `${byType.year}-${byType.month}-${byType.day}`;
 }
 
+// semantic only drives the colors, so the Posted id is looked up by its label instead of being hardcoded.
+export const POSTED_STATUS_ID = INITIAL_OPTIONS.productionStatuses.find((st) => st.label === 'Posted')?.id;
+
 export function isContentPosted(content) {
     if (!content) {
         return false;
     }
-    return content.creative_status === 'creative:7';
+    return content.production_status === POSTED_STATUS_ID;
+}
+
+export function validatePublishedDate(value, today = getTodayWibDate()) {
+    const trimmed = String(value ?? '').trim();
+    if (!trimmed) {
+        return 'Tanggal tayang wajib diisi saat status Posted.';
+    }
+    if (!isValidIsoDate(trimmed)) {
+        return 'Format tanggal tayang harus YYYY-MM-DD yang valid.';
+    }
+    if (trimmed > today) {
+        return 'Tanggal tayang tidak boleh melebihi hari ini (WIB).';
+    }
+    return null;
 }
 
 export function computeDeadlineMeta(isoDate, referenceDate = getTodayWibDate(), options = {}) {
@@ -589,7 +623,7 @@ export function isInitialDeadlineEvent(ev) {
 export function applyContentEdit(
     existing,
     form,
-    options = { creativeStatuses: [] },
+    options = { productionStatuses: [] },
     editorCandidates = [],
     actor = { name: 'Pengguna Contoh', active: true },
     timestamp = 'Baru saja',
@@ -628,7 +662,7 @@ export function applyContentEdit(
     if (form.editor_account_id !== existing.editor_account_id) {
         updated = applyEditorAssignment(updated, form.editor_account_id, editorCandidates);
     }
-    updated = applyCreativeStatus(updated, form.creative_status, options.creativeStatuses ?? []);
+    updated = applyProductionStatus(updated, form.production_status, options.productionStatuses ?? []);
     updated = applyTalentUpdate(updated, form.talent_name, form.talent_status);
 
     const nextLink = String(form.link ?? '').trim();
