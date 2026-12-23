@@ -44,6 +44,7 @@ import {
     transitionRule,
     userContext,
 } from './workflow';
+import './categories';
 import {
     documentLabel,
     evidenceAccept,
@@ -226,6 +227,8 @@ Alpine.data('tasklist', () => ({
         { key: 'calendar', label: 'Kalender' },
     ],
     view: 'board',
+    // 'tasks' atau 'categories' (tab Master Kategori).
+    section: 'tasks',
     scopes: [
         { key: 'all_tasks', label: 'Semua Tugas' },
         { key: 'my_tasks', label: 'Tugas Saya' },
@@ -351,6 +354,10 @@ Alpine.data('tasklist', () => ({
     get canCreate() {
         // Diputuskan backend lewat meta; bila meta gagal dimuat, tombol hanya tampil untuk Admin dan Manajer.
         return this.meta?.can_create ?? (this.user.role === 'admin' || this.user.role === 'manager');
+    },
+
+    get canManageCategories() {
+        return this.meta?.permissions?.includes('task_category.manage') === true;
     },
 
     get hasActiveFilter() {
@@ -843,13 +850,13 @@ const emptyTask = () => ({
     title: '',
     description: '',
     category_id: '',
+    category_other_description: '',
     division_id: '',
     pic_ids: [],
     platform_id: '',
     priority: 'medium',
     start_date: '',
     deadline: '',
-    status: 'backlog',
 });
 
 Alpine.data('taskCreateForm', () => ({
@@ -936,19 +943,19 @@ Alpine.data('taskCreateForm', () => ({
         return this.categories.find((category) => String(category.id) === String(this.form.category_id)) ?? null;
     },
 
-    // Kewajiban QA ditentukan oleh kategori tugas, bukan dipilih manual.
-    get requiresReview() {
-        return this.selectedCategory ? Boolean(this.selectedCategory.requires_review) : null;
+    get needsOtherDescription() {
+        return this.selectedCategory?.code === 'lainnya';
     },
 
     validate() {
         const errors = {};
-        const { title, division_id, status, pic_ids, start_date, deadline } = this.form;
+        const { title, category_id, category_other_description, division_id, start_date, deadline } = this.form;
 
         if (!title.trim()) errors.title = 'Judul tugas wajib diisi.';
         else if (title.trim().length > 150) errors.title = 'Judul tugas maksimal 150 karakter.';
         if (!division_id) errors.division_id = 'Target divisi wajib dipilih.';
-        if (status === 'todo' && !pic_ids.length) errors.pic_ids = 'Tugas berstatus To Do wajib memiliki PIC.';
+        if (!category_id) errors.category_id = 'Kategori pekerjaan wajib dipilih.';
+        else if (this.needsOtherDescription && !category_other_description.trim()) errors.category_other_description = 'Keterangan jenis pekerjaan wajib diisi.';
         if (start_date && deadline && deadline < start_date) errors.deadline = 'Deadline tidak boleh sebelum tanggal mulai.';
 
         this.errors = errors;
@@ -968,7 +975,6 @@ Alpine.data('taskCreateForm', () => ({
                 ...this.form,
                 title: this.form.title.trim(),
                 description: this.form.description.trim(),
-                requires_review: this.requiresReview,
             });
             this.syncTask(data);
             this.scheduleChanged();
@@ -1399,11 +1405,12 @@ Alpine.data('taskDetail', () => ({
     // --- Edit informasi utama (TASK-03 C) -----------------------------------------------------
 
     async startEdit() {
-        const { title, description, category, platform, priority, start_date, deadline } = this.task;
+        const { title, description, category, category_other_description, platform, priority, start_date, deadline } = this.task;
         this.editForm = {
             title,
             description: description ?? '',
             category_id: category?.id ?? '',
+            category_other_description: category_other_description ?? '',
             platform_id: platform?.id ?? '',
             priority,
             start_date: start_date ?? '',
@@ -1417,6 +1424,10 @@ Alpine.data('taskDetail', () => ({
         try {
             const { data } = await fetchTaskCreateOptions();
             this.editCategories = data.categories ?? [];
+            // Kategori nonaktif atau terhapus tetap dapat dipertahankan, tetapi hanya oleh tugas yang sudah memakainya.
+            if (category && !this.editCategories.some(({ id }) => id === category.id)) {
+                this.editCategories = [...this.editCategories, { ...category, name: `${category.name} (tidak aktif)` }];
+            }
             this.editPlatforms = data.platforms ?? [];
             this.editOptionsState = 'ready';
         } catch (error) {
@@ -1425,9 +1436,16 @@ Alpine.data('taskDetail', () => ({
         }
     },
 
+    get editCategory() {
+        return this.editCategories.find((category) => String(category.id) === String(this.editForm.category_id)) ?? null;
+    },
+
     async saveEdit() {
         const errors = {};
         if (!this.editForm.title.trim()) errors.title = 'Judul tugas wajib diisi.';
+        if (this.editCategory?.code === 'lainnya' && !this.editForm.category_other_description.trim()) {
+            errors.category_other_description = 'Keterangan jenis pekerjaan wajib diisi.';
+        }
         if (this.editForm.start_date && this.editForm.deadline && this.editForm.deadline < this.editForm.start_date) {
             errors.deadline = 'Deadline tidak boleh sebelum tanggal mulai.';
         }

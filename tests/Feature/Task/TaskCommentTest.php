@@ -444,7 +444,7 @@ class TaskCommentTest extends TestCase
             ->assertOk();
         $this->release($task, 'freelance');
 
-        $this->assertSame(TaskStatus::Backlog, $task->fresh()->status);
+        $this->assertSame(TaskStatus::Todo, $task->fresh()->status);
         $this->actingAs($this->accounts['staff'])
             ->getJson("/api/tasks/{$task->id}/comments")
             ->assertOk()
@@ -508,8 +508,6 @@ class TaskCommentTest extends TestCase
                 'division_id' => $this->marketing->id,
                 'creator_id' => $this->accounts['admin']->id,
                 'status' => TaskStatus::Backlog,
-                'requires_review' => true,
-                'evidence_required' => false,
                 'start_date' => null,
                 'deadline' => null,
                 ...$attributes,

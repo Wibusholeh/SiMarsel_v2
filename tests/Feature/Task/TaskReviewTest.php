@@ -96,7 +96,7 @@ class TaskReviewTest extends TestCase
 
     public function test_approve_is_rejected_while_required_evidence_is_missing(): void
     {
-        $task = $this->task(TaskStatus::OnReview, ['evidence_required' => true]);
+        $task = $this->task(TaskStatus::OnReview, evidence: false);
 
         $this->actingAs($this->manager)
             ->postJson($this->url($task), $this->approve())
@@ -158,13 +158,6 @@ class TaskReviewTest extends TestCase
         $this->assertDatabaseCount('task_reviews', 0);
     }
 
-    public function test_task_without_qa_cannot_be_reviewed(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['requires_review' => false]);
-
-        $this->actingAs($this->manager)->postJson($this->url($task), $this->approve())->assertForbidden();
-    }
-
     // Request Revision
 
     public function test_revision_requires_a_reason(): void
@@ -204,7 +197,7 @@ class TaskReviewTest extends TestCase
             ->postJson($this->url($task), $this->revision())
             ->assertOk()
             ->assertJsonPath('message', 'Permintaan revisi berhasil dikirim.')
-            ->assertJsonPath('data.status', 'backlog')
+            ->assertJsonPath('data.status', 'todo')
             ->assertJsonPath('data.completed_at', null)
             ->assertJsonPath('data.last_review.decision', 'revision')
             ->assertJsonPath('data.last_review.note', 'Lengkapi data bulan Oktober.');
@@ -212,7 +205,7 @@ class TaskReviewTest extends TestCase
         $this->actingAs($this->staff)
             ->getJson("/api/tasks/{$task->id}")
             ->assertOk()
-            ->assertJsonPath('data.next_statuses', [['value' => 'todo', 'label' => 'To Do']])
+            ->assertJsonPath('data.next_statuses', [['value' => 'in_progress', 'label' => 'On Process']])
             ->assertJsonPath('data.last_review.note', 'Lengkapi data bulan Oktober.')
             ->assertJsonPath('data.can_review', false);
     }
@@ -257,12 +250,12 @@ class TaskReviewTest extends TestCase
         $activities = $task->activities()->get();
 
         $this->assertSame(
-            [TaskActivity::RESUBMITTED, TaskActivity::STATUS_CHANGED, TaskActivity::STATUS_CHANGED, TaskActivity::REVISION_REQUESTED],
+            [TaskActivity::RESUBMITTED, TaskActivity::STATUS_CHANGED, TaskActivity::REVISION_REQUESTED],
             $activities->pluck('action')->all(),
         );
-        $this->assertSame(['old' => 'on_review', 'new' => 'backlog'], $activities[3]->orderedChanges()['status']);
-        $this->assertSame('Lengkapi data bulan Oktober.', $activities[3]->changes['review']['new']['note']);
-        $this->assertSame($this->manager->id, $activities[3]->account_id);
+        $this->assertSame(['old' => 'on_review', 'new' => 'todo'], $activities[2]->orderedChanges()['status']);
+        $this->assertSame('Lengkapi data bulan Oktober.', $activities[2]->changes['review']['new']['note']);
+        $this->assertSame($this->manager->id, $activities[2]->account_id);
         $this->assertSame($this->staff->id, $activities[0]->account_id);
     }
 
@@ -344,7 +337,7 @@ class TaskReviewTest extends TestCase
      */
     private function rework(Task $task): void
     {
-        foreach (['todo', 'in_progress', 'ready_review'] as $status) {
+        foreach (['in_progress', 'ready_review'] as $status) {
             $this->moveTo($task, $this->staff, $status);
         }
     }
@@ -382,14 +375,12 @@ class TaskReviewTest extends TestCase
     /**
      * @param  array<string, mixed>  $attributes
      */
-    private function task(TaskStatus $status, array $attributes = []): Task
+    private function task(TaskStatus $status, array $attributes = [], bool $evidence = true): Task
     {
-        return Task::factory()->withPics($this->staff)->create([
+        return Task::factory()->withPics($this->staff)->when($evidence, fn ($factory) => $factory->withEvidence())->create([
             'division_id' => $this->marketing->id,
             'creator_id' => $this->manager->id,
             'status' => $status,
-            'requires_review' => true,
-            'evidence_required' => false,
             ...$attributes,
         ]);
     }

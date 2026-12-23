@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** PIC assignments live exclusively in task_assignments. */
 #[Fillable([
-    'title', 'description', 'category_id', 'division_id', 'platform_id', 'creator_id', 'priority', 'status',
+    'title', 'description', 'category_id', 'category_other_description', 'division_id', 'platform_id', 'creator_id', 'priority', 'status',
     'start_date', 'deadline', 'requires_review', 'evidence_required', 'completed_at', 'deleted_by',
 ])]
 class Task extends Model
@@ -29,8 +29,8 @@ class Task extends Model
      * assignment endpoint, not this form.
      */
     public const EDITABLE_FIELDS = [
-        'title', 'description', 'category_id', 'division_id', 'platform_id', 'priority', 'status',
-        'start_date', 'deadline', 'requires_review',
+        'title', 'description', 'category_id', 'category_other_description', 'division_id', 'platform_id', 'priority',
+        'status', 'start_date', 'deadline',
     ];
 
     /**
@@ -87,7 +87,7 @@ class Task extends Model
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(TaskCategory::class);
+        return $this->belongsTo(TaskCategory::class)->withTrashed();
     }
 
     public function platform(): BelongsTo
@@ -268,19 +268,19 @@ class Task extends Model
         }
 
         return array_values(array_filter(
-            $this->status->nextStatuses($this->requires_review),
+            $this->status->nextStatuses(),
             fn (TaskStatus $status) => $this->movesStatusFor($account, $status),
         ));
     }
 
     /**
-     * Whether the account may review this task: Admin and Managers for every division, a Supervisor for their own,
-     * and only for a task that requires review. Being one of its active PICs does not take that away, so a Manager
+     * Whether the account may review this task: Admin and Managers for every division, a Supervisor for their own.
+     * Being one of its active PICs does not take that away, so a Manager
      * or Supervisor may approve their own work (self-approval). Staff and Freelance never review.
      */
     public function reviewableBy(Account $account): bool
     {
-        return $this->requires_review && $this->managedBy($account, Permission::TASK_REVIEW);
+        return $this->managedBy($account, Permission::TASK_REVIEW);
     }
 
     /**
@@ -315,11 +315,11 @@ class Task extends Model
     {
         $from = $this->status;
 
-        if (! $from->canMoveTo($status, $this->requires_review)) {
+        if (! $from->canMoveTo($status)) {
             $reason = "Status tidak dapat diubah dari {$from->label()} ke {$status->label()}.";
 
-            return $status === TaskStatus::Done && $this->requires_review
-                ? $reason.' Tugas ini wajib melalui Ready Review dan On Review sebelum Done.'
+            return $status === TaskStatus::Done
+                ? $reason.' Tugas wajib melalui Ready Review dan On Review sebelum Done.'
                 : $reason;
         }
 
@@ -333,7 +333,7 @@ class Task extends Model
             return 'Keputusan review diberikan melalui Approve atau Request Revision.';
         }
 
-        if ($from === TaskStatus::InProgress && $this->evidence_required && ! $this->evidences()->exists()) {
+        if ($from === TaskStatus::InProgress && ! $this->evidences()->exists()) {
             return "Unggah evidence terlebih dahulu sebelum mengubah status ke {$status->label()}.";
         }
 
@@ -388,10 +388,6 @@ class Task extends Model
 
         if (! $this->forwardableBy($account)) {
             $locked['division_id'] = 'Hanya Admin dan Manajer yang dapat memindahkan tugas ke divisi lain.';
-        }
-
-        if ($this->status->inReview()) {
-            $locked['requires_review'] = 'Kewajiban review tidak dapat diubah setelah tugas masuk tahap review.';
         }
 
         return $locked;

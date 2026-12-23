@@ -52,7 +52,7 @@ class TaskDetailTest extends TestCase
         $this->task = Task::factory()->withPics($this->staff)->create([
             'title' => 'Desain banner promo',
             'description' => 'Banner untuk promo November.',
-            'category_id' => TaskCategory::where('name', 'Konten')->value('id'),
+            'category_id' => TaskCategory::where('name', 'Desain')->value('id'),
             'division_id' => $this->marketing->id,
             'platform_id' => Platform::factory()->create(['slug' => 'jadiasn', 'name' => 'JADIASN'])->id,
             'creator_id' => $this->manager->id,
@@ -78,8 +78,8 @@ class TaskDetailTest extends TestCase
             ->assertJsonPath('data.id', $this->task->id)
             ->assertJsonPath('data.title', 'Desain banner promo')
             ->assertJsonPath('data.description', 'Banner untuk promo November.')
-            ->assertJsonPath('data.category.name', 'Konten')
-            ->assertJsonPath('data.category.requires_review', true)
+            ->assertJsonPath('data.category.name', 'Desain')
+            ->assertJsonPath('data.category.code', 'desain')
             ->assertJsonPath('data.division', ['id' => $this->marketing->id, 'code_division' => 'MKT', 'name' => 'Marketing'])
             ->assertJsonPath('data.pics', [['id' => $this->staff->id, 'fullname' => 'mkt.staff']])
             ->assertJsonPath('data.platform.name', 'JADIASN')

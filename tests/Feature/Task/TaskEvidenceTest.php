@@ -8,7 +8,6 @@ use App\Models\Division;
 use App\Models\Role;
 use App\Models\Task;
 use App\Models\TaskActivity;
-use App\Models\TaskCategory;
 use App\Models\TaskEvidence;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -492,34 +491,6 @@ class TaskEvidenceTest extends TestCase
             ->assertJsonPath('data.evidence_count', 1);
     }
 
-    public function test_task_without_review_is_completed_by_a_reviewer_after_the_pic_sends_evidence(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['evidence_required' => true, 'requires_review' => false]);
-
-        $this->actingAs($this->manager)
-            ->patchJson($this->statusUrl($task), ['version' => $task->version, 'status' => 'done'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Unggah evidence terlebih dahulu sebelum mengubah status ke Done.']);
-
-        $this->actingAs($this->staff)->postJson($this->url($task), ['file' => UploadedFile::fake()->image('hasil.png')])->assertCreated();
-
-        $this->actingAs($this->manager)
-            ->patchJson($this->statusUrl($task), ['version' => $task->version, 'status' => 'done'])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'done')
-            ->assertJsonPath('data.completed_at', now()->toIso8601ZuluString());
-    }
-
-    public function test_task_with_optional_evidence_may_be_submitted_without_it(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['evidence_required' => false]);
-
-        $this->actingAs($this->staff)
-            ->patchJson($this->statusUrl($task), ['version' => $task->version, 'status' => 'ready_review'])
-            ->assertOk()
-            ->assertJsonPath('data.evidence_count', 0);
-    }
-
     public function test_pic_resubmits_after_revision_and_earlier_evidence_stays_traceable(): void
     {
         $task = $this->task(TaskStatus::InProgress, ['evidence_required' => true, 'requires_review' => true]);
@@ -531,10 +502,9 @@ class TaskEvidenceTest extends TestCase
             ->postJson("/api/tasks/{$task->id}/reviews", ['version' => $task->fresh()->version, 'decision' => 'revision', 'note' => 'Perbaiki data.'])
             ->assertOk();
 
-        // After a revision the task is in Back Log; the PIC sends the fix without moving it first.
+        // After a revision the task is in To Do; the PIC sends the fix without moving it first.
         $this->actingAs($this->staff)->postJson($this->url($task), ['url' => 'https://example.com/v2'])->assertCreated();
-        $this->assertSame(TaskStatus::Backlog, $task->fresh()->status);
-        $this->moveTo($task, $this->staff, 'todo');
+        $this->assertSame(TaskStatus::Todo, $task->fresh()->status);
         $this->moveTo($task, $this->staff, 'in_progress');
         $this->moveTo($task, $this->staff, 'ready_review');
 
@@ -668,7 +638,7 @@ class TaskEvidenceTest extends TestCase
 
     public function test_pic_adds_and_deletes_their_evidence_in_back_log_without_moving_the_task(): void
     {
-        $task = $this->task(TaskStatus::Backlog);
+        $task = $this->task(TaskStatus::Todo);
 
         $id = $this->actingAs($this->staff)
             ->postJson($this->url($task), ['url' => 'https://example.com/draft'])
@@ -678,56 +648,8 @@ class TaskEvidenceTest extends TestCase
         $this->deleteJson("/api/tasks/{$task->id}/evidences/{$id}")->assertOk();
 
         $fresh = $task->fresh();
-        $this->assertSame(TaskStatus::Backlog, $fresh->status);
+        $this->assertSame(TaskStatus::Todo, $fresh->status);
         $this->assertSame($task->version, $fresh->version);
-    }
-
-    // Ketentuan jenis tugas
-
-    public function test_category_that_requires_evidence_makes_new_tasks_require_it(): void
-    {
-        $category = TaskCategory::where('name', 'Riset')->firstOrFail();
-        $this->assertTrue($category->evidence_required);
-
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', ['title' => 'Riset kompetitor', 'division_id' => $this->marketing->id, 'category_id' => $category->id, 'evidence_required' => false])
-            ->assertCreated()
-            ->assertJsonPath('data.evidence_required', true)
-            ->assertJsonPath('data.category.evidence_required', true);
-    }
-
-    public function test_creator_may_require_evidence_when_the_category_does_not(): void
-    {
-        $category = TaskCategory::where('name', 'Administrasi')->firstOrFail();
-
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', ['title' => 'Rekap absensi', 'division_id' => $this->marketing->id, 'category_id' => $category->id])
-            ->assertCreated()
-            ->assertJsonPath('data.evidence_required', false);
-
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', ['title' => 'Rekap lembur', 'division_id' => $this->marketing->id, 'category_id' => $category->id, 'evidence_required' => true])
-            ->assertCreated()
-            ->assertJsonPath('data.evidence_required', true);
-    }
-
-    public function test_moving_a_task_to_a_category_that_requires_evidence_requires_it(): void
-    {
-        $task = $this->task(TaskStatus::Todo, ['category_id' => TaskCategory::where('name', 'Administrasi')->value('id')]);
-
-        $this->actingAs($this->manager)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => $task->version, 'category_id' => TaskCategory::where('name', 'Riset')->value('id')])
-            ->assertOk()
-            ->assertJsonPath('data.evidence_required', true);
-    }
-
-    public function test_create_options_show_the_evidence_rule_of_each_category(): void
-    {
-        $this->actingAs($this->manager)
-            ->getJson('/api/tasks/create-options')
-            ->assertOk()
-            ->assertJsonFragment(['name' => 'Riset', 'requires_review' => false, 'evidence_required' => true])
-            ->assertJsonFragment(['name' => 'Administrasi', 'requires_review' => false, 'evidence_required' => false]);
     }
 
     private function moveTo(Task $task, Account $actor, string $status): void

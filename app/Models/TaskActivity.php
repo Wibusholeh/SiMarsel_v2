@@ -69,6 +69,7 @@ class TaskActivity extends Model
         'title' => 'Judul',
         'description' => 'Deskripsi',
         'category' => 'Kategori',
+        'category_other_description' => 'Keterangan jenis pekerjaan',
         'division' => 'Divisi',
         'platform' => 'Platform',
         'pic' => 'PIC',

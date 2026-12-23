@@ -294,11 +294,14 @@ Table role_permissions {
 
 Table task_categories {
   id bigint [pk, increment]
+  code varchar(120) [null, unique]
   name varchar(100) [not null, unique]
-  requires_review boolean [not null, default: false]
-  evidence_required boolean [not null, default: false]
+  description text [null]
+  is_active boolean [not null, default: true]
   created_at timestamp [null]
   updated_at timestamp [null]
+  deleted_at timestamp [null]
+  deleted_by bigint [null]
 }
 
 Table tasks {
@@ -306,6 +309,7 @@ Table tasks {
   title varchar(150) [not null]
   description text [null]
   category_id bigint [null]
+  category_other_description text [null]
   division_id bigint [not null]
   platform_id bigint [null]
   creator_id bigint [null]
@@ -313,8 +317,8 @@ Table tasks {
   status varchar(20) [not null, default: 'backlog']
   start_date date [null]
   deadline date [null]
-  requires_review boolean [not null, default: false]
-  evidence_required boolean [not null, default: false]
+  requires_review boolean [not null, default: true]
+  evidence_required boolean [not null, default: true]
   completed_at timestamp [null]
   version int [not null, default: 1]
   deleted_at timestamp [null]
@@ -654,7 +658,8 @@ Ref: transaction_promo_codes.source_id_snapshot > promo_sources.id [delete: set 
 
 Ref: role_permissions.role_id > roles.id [delete: cascade]
 Ref: role_permissions.permission_id > permissions.id [delete: cascade]
-Ref: tasks.category_id > task_categories.id [delete: set null]
+Ref: tasks.category_id > task_categories.id [delete: restrict]
+Ref: task_categories.deleted_by > accounts.id [delete: set null]
 Ref: tasks.division_id > divisions.id
 Ref: tasks.platform_id > platforms.id [delete: set null]
 Ref: tasks.creator_id > accounts.id [delete: set null]

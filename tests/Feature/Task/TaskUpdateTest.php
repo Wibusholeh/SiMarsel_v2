@@ -34,9 +34,9 @@ class TaskUpdateTest extends TestCase
 
     private Account $financeStaff;
 
-    private TaskCategory $reviewed;
+    private TaskCategory $category;
 
-    private TaskCategory $unreviewed;
+    private TaskCategory $otherCategory;
 
     private Task $task;
 
@@ -57,8 +57,8 @@ class TaskUpdateTest extends TestCase
         $this->otherStaff = $this->account(Role::EMPLOYEE, 'mkt.other', $this->marketing);
         $this->financeStaff = $this->account(Role::EMPLOYEE, 'fin.staff', $this->finance);
 
-        $this->reviewed = TaskCategory::where('name', 'Konten')->firstOrFail();
-        $this->unreviewed = TaskCategory::where('name', 'Administrasi')->firstOrFail();
+        $this->category = TaskCategory::where('code', 'desain')->firstOrFail();
+        $this->otherCategory = TaskCategory::where('code', 'administrasi')->firstOrFail();
 
         $this->task = $this->task();
     }
@@ -77,13 +77,12 @@ class TaskUpdateTest extends TestCase
         $changes = [
             ['title' => 'Baru'],
             ['description' => 'Deskripsi baru'],
-            ['category_id' => $this->unreviewed->id],
+            ['category_id' => $this->otherCategory->id],
             ['division_id' => $this->finance->id],
             ['platform_id' => Platform::factory()->create()->id],
             ['priority' => 'high'],
             ['start_date' => '2026-10-25'],
             ['deadline' => '2026-11-15'],
-            ['requires_review' => false],
         ];
 
         foreach ($changes as $change) {
@@ -111,6 +110,8 @@ class TaskUpdateTest extends TestCase
             ->assertJsonPath('data.history.0.actor.id', $this->staff->id)
             ->assertJsonPath('data.history.0.changes', ['status' => ['old' => 'todo', 'new' => 'in_progress']]);
 
+        $this->task->evidences()->create(['submitter_id' => $this->staff->id, 'type' => 'link', 'url' => 'https://example.com/hasil']);
+
         $this->patchJson($this->url(), ['version' => 2, 'status' => 'ready_review'])
             ->assertOk()
             ->assertJsonPath('data.status', 'ready_review');
@@ -129,13 +130,13 @@ class TaskUpdateTest extends TestCase
         $this->actingAs($this->staff)
             ->patchJson($this->url(), $this->payload(['status' => 'done']))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Status tidak dapat diubah dari To Do ke Done. Tugas ini wajib melalui Ready Review dan On Review sebelum Done.']);
+            ->assertJsonValidationErrors(['status' => 'Status tidak dapat diubah dari To Do ke Done. Tugas wajib melalui Ready Review dan On Review sebelum Done.']);
 
         $this->task->forceFill(['status' => TaskStatus::InProgress])->save();
 
         $this->patchJson($this->url(), $this->payload(['status' => 'done']))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas ini wajib melalui Ready Review dan On Review sebelum Done.']);
+            ->assertJsonValidationErrors(['status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas wajib melalui Ready Review dan On Review sebelum Done.']);
     }
 
     public function test_staff_only_moves_their_work_forward(): void
@@ -163,7 +164,7 @@ class TaskUpdateTest extends TestCase
             [TaskStatus::ReadyReview, 'on_review'],
             [TaskStatus::ReadyReview, 'in_progress'],
             [TaskStatus::OnReview, 'done'],
-            [TaskStatus::OnReview, 'backlog'],
+            [TaskStatus::OnReview, 'todo'],
             [TaskStatus::Done, 'in_progress'],
         ];
 
@@ -202,33 +203,6 @@ class TaskUpdateTest extends TestCase
             ->patchJson($this->url(), ['version' => 2, 'status' => 'done'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['status' => 'Keputusan review diberikan melalui Approve atau Request Revision.']);
-    }
-
-    public function test_only_a_reviewer_finishes_a_task_without_review(): void
-    {
-        $task = $this->task(['category_id' => $this->unreviewed->id, 'requires_review' => false, 'status' => TaskStatus::InProgress]);
-
-        $this->actingAs($this->staff)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'status' => 'done'])
-            ->assertForbidden();
-
-        $this->actingAs($this->manager)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'status' => 'done'])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'done')
-            ->assertJsonPath('data.completed_at', now()->toIso8601ZuluString());
-    }
-
-    public function test_a_category_that_requires_review_cannot_be_chosen_and_skipped_in_one_edit(): void
-    {
-        $task = $this->task(['category_id' => $this->unreviewed->id, 'requires_review' => false, 'status' => TaskStatus::InProgress]);
-
-        $this->actingAs($this->manager)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'category_id' => $this->reviewed->id, 'status' => 'done'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('status');
-
-        $this->assertSame(TaskStatus::InProgress, $task->fresh()->status);
     }
 
     public function test_staff_cannot_update_a_task_assigned_to_someone_else(): void
@@ -474,7 +448,7 @@ class TaskUpdateTest extends TestCase
             ->patchJson($this->url(), $this->payload(['status' => 'done']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
-                'status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas ini wajib melalui Ready Review dan On Review sebelum Done.',
+                'status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas wajib melalui Ready Review dan On Review sebelum Done.',
             ]);
     }
 
@@ -483,7 +457,7 @@ class TaskUpdateTest extends TestCase
         $task = $this->task(['status' => TaskStatus::OnReview]);
 
         $this->actingAs($this->manager)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'status' => 'backlog'])
+            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'status' => 'todo'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['status' => 'Keputusan review diberikan melalui Approve atau Request Revision.']);
 
@@ -508,46 +482,49 @@ class TaskUpdateTest extends TestCase
 
     // QA
 
-    public function test_qa_cannot_be_turned_off_for_a_category_that_requires_it(): void
+    public function test_review_and_evidence_cannot_be_turned_off(): void
     {
         $this->actingAs($this->admin)
-            ->patchJson($this->url(), $this->payload(['requires_review' => false]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['requires_review' => 'Kategori tugas ini mewajibkan review.']);
-    }
-
-    public function test_choosing_a_category_that_requires_qa_turns_qa_on(): void
-    {
-        $task = $this->task(['category_id' => $this->unreviewed->id, 'requires_review' => false]);
-
-        $this->actingAs($this->admin)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'category_id' => $this->reviewed->id])
+            ->patchJson($this->url(), $this->payload(['requires_review' => false, 'evidence_required' => false]))
             ->assertOk()
-            ->assertJsonPath('data.requires_review', true);
+            ->assertJsonPath('data.requires_review', true)
+            ->assertJsonPath('data.evidence_required', true);
     }
 
-    public function test_qa_can_be_changed_for_a_category_without_qa(): void
+    public function test_a_deactivated_category_is_kept_but_cannot_be_newly_chosen_or_cleared(): void
     {
-        $task = $this->task(['category_id' => $this->unreviewed->id, 'requires_review' => false]);
+        $this->category->update(['is_active' => false]);
+        $this->otherCategory->update(['is_active' => false]);
 
         $this->actingAs($this->admin)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'requires_review' => true])
+            ->patchJson($this->url(), $this->payload(['category_id' => $this->category->id, 'title' => 'Judul baru']))
             ->assertOk()
-            ->assertJsonPath('data.requires_review', true);
+            ->assertJsonPath('data.category.is_active', false);
+
+        foreach ([[$this->otherCategory->id, 'Kategori pekerjaan tidak ditemukan.'], [null, 'Kategori pekerjaan wajib diisi.']] as [$id, $message]) {
+            $this->patchJson($this->url(), ['version' => 2, 'category_id' => $id])
+                ->assertJsonValidationErrors(['category_id' => $message]);
+        }
     }
 
-    public function test_qa_requirement_is_locked_once_the_task_is_in_qa(): void
+    public function test_lainnya_description_is_required_and_cleared_on_leaving(): void
     {
-        $task = $this->task([
-            'category_id' => $this->unreviewed->id,
-            'requires_review' => true,
-            'status' => TaskStatus::ReadyReview,
-        ]);
+        $other = TaskCategory::where('code', TaskCategory::CODE_OTHER)->firstOrFail();
 
         $this->actingAs($this->admin)
-            ->patchJson("/api/tasks/{$task->id}", ['version' => 1, 'requires_review' => false])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['requires_review' => 'Kewajiban review tidak dapat diubah setelah tugas masuk tahap review.']);
+            ->patchJson($this->url(), ['version' => 1, 'category_id' => $other->id])
+            ->assertJsonValidationErrors(['category_other_description' => 'Keterangan jenis pekerjaan wajib diisi.']);
+
+        $this->patchJson($this->url(), ['version' => 1, 'category_id' => $other->id, 'category_other_description' => 'Dekorasi'])
+            ->assertOk()
+            ->assertJsonPath('data.category_other_description', 'Dekorasi');
+
+        $this->patchJson($this->url(), ['version' => 2, 'category_other_description' => ''])
+            ->assertJsonValidationErrors('category_other_description');
+
+        $this->patchJson($this->url(), ['version' => 2, 'category_id' => $this->category->id])
+            ->assertOk()
+            ->assertJsonPath('data.category_other_description', null);
     }
 
     // Histori
@@ -571,7 +548,7 @@ class TaskUpdateTest extends TestCase
     public function test_creating_a_task_records_it_in_the_history(): void
     {
         $response = $this->actingAs($this->manager)
-            ->postJson('/api/tasks', ['title' => 'Tugas baru', 'division_id' => $this->marketing->id])
+            ->postJson('/api/tasks', ['title' => 'Tugas baru', 'division_id' => $this->marketing->id, 'category_id' => $this->category->id])
             ->assertCreated();
 
         $this->assertDatabaseHas('task_activities', [
@@ -631,14 +608,12 @@ class TaskUpdateTest extends TestCase
     {
         return Task::factory()->withPics(...($pics ?? [$this->staff]))->create([
             'title' => 'Desain banner promo',
-            'category_id' => $this->reviewed->id,
+            'category_id' => $this->category->id,
             'division_id' => $this->marketing->id,
             'creator_id' => $this->manager->id,
             'status' => TaskStatus::Todo,
             'start_date' => '2026-10-24',
             'deadline' => '2026-10-30',
-            'requires_review' => true,
-            'evidence_required' => false,
             ...$attributes,
         ]);
     }

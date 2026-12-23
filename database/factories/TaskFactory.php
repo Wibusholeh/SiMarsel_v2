@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Models\Account;
 use App\Models\Division;
 use App\Models\Task;
+use App\Models\TaskEvidence;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -34,9 +35,23 @@ class TaskFactory extends Factory
             'status' => TaskStatus::Backlog,
             'start_date' => $startDate,
             'deadline' => $startDate ? fake()->dateTimeBetween($startDate, '+1 month') : null,
-            'requires_review' => fake()->boolean(),
-            'evidence_required' => fake()->boolean(),
+            'requires_review' => true,
+            'evidence_required' => true,
         ];
+    }
+
+    /**
+     * One link evidence, which every task needs before review.
+     */
+    public function withEvidence(): static
+    {
+        return $this->afterCreating(function (Task $task) {
+            $task->evidences()->create([
+                'submitter_id' => $task->creator_id,
+                'type' => TaskEvidence::LINK,
+                'url' => 'https://example.com/hasil',
+            ]);
+        });
     }
 
     /**

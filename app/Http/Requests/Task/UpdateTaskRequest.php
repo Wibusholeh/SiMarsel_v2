@@ -23,7 +23,14 @@ class UpdateTaskRequest extends StoreTaskRequest
             'version' => ['required', 'integer', 'min:1'],
             'title' => ['sometimes', 'required', 'string', 'max:150'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
-            'category_id' => ['sometimes', 'nullable', 'integer', Rule::exists('task_categories', 'id')],
+            // A task keeps a category that was deactivated or deleted since; only a newly chosen one must be active.
+            'category_id' => ['sometimes', Rule::requiredIf($this->task()->category_id !== null), 'nullable', 'integer',
+                ...($this->categoryChanged() ? [$this->selectableCategory()] : [])],
+            'category_other_description' => [
+                Rule::requiredIf(($this->categoryChanged() || $this->has('category_other_description'))
+                    && $this->isOtherCategory($this->has('category_id') ? $this->input('category_id') : $this->task()->category_id)),
+                'nullable', 'string', 'max:1000',
+            ],
             'division_id' => ['sometimes', 'required', 'integer', Rule::exists('divisions', 'id')],
             'platform_id' => ['sometimes', 'nullable', 'integer', Rule::exists('platforms', 'id')],
             'priority' => ['sometimes', 'required', Rule::in(array_column(TaskPriority::cases(), 'value'))],
@@ -36,7 +43,6 @@ class UpdateTaskRequest extends StoreTaskRequest
                 // An existing deadline that has already passed may stay; only a new deadline must not be in the past.
                 ...($this->deadlineChanged() ? ['after_or_equal:today'] : []),
             ],
-            'requires_review' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -87,6 +93,11 @@ class UpdateTaskRequest extends StoreTaskRequest
                 }
             },
         ];
+    }
+
+    private function categoryChanged(): bool
+    {
+        return $this->filled('category_id') && (string) $this->input('category_id') !== (string) $this->task()->category_id;
     }
 
     private function deadlineChanged(): bool

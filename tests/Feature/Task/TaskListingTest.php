@@ -412,13 +412,13 @@ class TaskListingTest extends TestCase
             ->assertJsonPath('data.statuses.2', ['value' => 'in_progress', 'label' => 'On Process'])
             ->assertJsonCount(4, 'data.priorities')
             ->assertJsonPath('data.role_code', 'ADM')
-            ->assertJsonCount(7, 'data.permissions');
+            ->assertJsonCount(8, 'data.permissions');
     }
 
     public function test_meta_reports_the_role_code_and_permissions_of_every_role(): void
     {
         $expected = [
-            Role::SUPERVISOR => ['SPV', ['task.assign', 'task.change_status', 'task.create', 'task.delete', 'task.review', 'task.update', 'task.view_all']],
+            Role::SUPERVISOR => ['SPV', ['task.assign', 'task.change_status', 'task.create', 'task.delete', 'task.review', 'task.update', 'task.view_all', 'task_category.manage']],
             Role::FREELANCE => ['FRL', ['task.change_status', 'task.update']],
             Role::EMPLOYEE => ['EMP', ['task.change_status', 'task.update', 'task.view_all']],
         ];

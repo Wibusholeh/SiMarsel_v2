@@ -12,37 +12,26 @@ enum TaskStatus: string
     case Done = 'done';
 
     /**
-     * Statuses a new task may start in: Back Log when it is not ready yet, To Do when it is.
+     * Statuses this one may move to. Every task reaches Done only through Ready Review and On Review. On Review
+     * goes back to To Do for revision, and a Done task stays done.
      *
      * @return array<int, self>
      */
-    public static function initial(): array
-    {
-        return [self::Backlog, self::Todo];
-    }
-
-    /**
-     * Statuses this one may move to. A task that requires review reaches Done only through Ready Review and On Review;
-     * one that does not goes from On Process straight to Done. On Review goes back to Back Log for revision, and a
-     * Done task stays done.
-     *
-     * @return array<int, self>
-     */
-    public function nextStatuses(bool $requiresReview): array
+    public function nextStatuses(): array
     {
         return match ($this) {
             self::Backlog => [self::Todo],
             self::Todo => [self::InProgress],
-            self::InProgress => [$requiresReview ? self::ReadyReview : self::Done],
+            self::InProgress => [self::ReadyReview],
             self::ReadyReview => [self::OnReview],
-            self::OnReview => [self::Backlog, self::Done],
+            self::OnReview => [self::Todo, self::Done],
             self::Done => [],
         };
     }
 
-    public function canMoveTo(self $status, bool $requiresReview): bool
+    public function canMoveTo(self $status): bool
     {
-        return in_array($status, $this->nextStatuses($requiresReview), true);
+        return in_array($status, $this->nextStatuses(), true);
     }
 
     /**

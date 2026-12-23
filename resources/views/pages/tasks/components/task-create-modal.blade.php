@@ -33,23 +33,24 @@
                         class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink placeholder:text-label focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"></textarea>
                 </div>
 
-                <div>
-                    <label for="create-task-category" class="{{ $labelClass }}">Kategori / Jenis Tugas</label>
-                    <select id="create-task-category" x-model="form.category_id" class="{{ $inputClass }}" :disabled="optionsState !== 'ready'">
+                <div class="sm:col-span-2">
+                    <label for="create-task-category" class="{{ $labelClass }}">Kategori Pekerjaan {!! $required !!}</label>
+                    <select id="create-task-category" x-model="form.category_id" class="{{ $inputClass }}" :class="errors.category_id && 'border-red-500!'" :disabled="optionsState !== 'ready'" @change="errors.category_id = null">
                         <option value="">Pilih kategori</option>
                         <template x-for="category in categories" :key="category.id">
                             <option :value="category.id" x-text="category.name"></option>
                         </template>
                     </select>
-                    <p x-show="optionsState === 'ready' && !categories.length" class="{{ $helperClass }}">Belum ada kategori tugas.</p>
+                    <p class="{{ $helperClass }}">Pilih kategori berdasarkan hasil utama pekerjaan yang ditugaskan.</p>
+                    <p x-show="selectedCategory?.description" class="{{ $helperClass }}" x-text="selectedCategory?.description"></p>
+                    <p x-show="optionsState === 'ready' && !categories.length" class="{{ $helperClass }}">Belum ada kategori pekerjaan.</p>
+                    <p x-show="errors.category_id" x-text="errors.category_id" class="{{ $errorClass }}"></p>
                 </div>
 
-                <div>
-                    <span class="{{ $labelClass }}">Kewajiban QA</span>
-                    <p class="flex h-9 items-center rounded-lg border border-line bg-soft px-3 text-sm"
-                        :class="requiresReview === null ? 'text-muted' : 'font-semibold text-ink'"
-                        x-text="requiresReview === null ? 'Ditentukan dari kategori' : (requiresReview ? 'Wajib QA' : 'Tidak wajib QA')"></p>
-                    <p class="{{ $helperClass }}">Otomatis mengikuti kategori yang dipilih.</p>
+                <div x-show="needsOtherDescription" class="sm:col-span-2">
+                    <label for="create-task-category-other" class="{{ $labelClass }}">Keterangan Jenis Pekerjaan {!! $required !!}</label>
+                    <input id="create-task-category-other" type="text" x-model="form.category_other_description" maxlength="1000" class="{{ $inputClass }}" :class="errors.category_other_description && 'border-red-500!'" @input="errors.category_other_description = null">
+                    <p x-show="errors.category_other_description" x-text="errors.category_other_description" class="{{ $errorClass }}"></p>
                 </div>
 
                 <div>
@@ -115,20 +116,6 @@
                     <label for="create-task-deadline" class="{{ $labelClass }}">Deadline</label>
                     <input id="create-task-deadline" type="date" x-model="form.deadline" class="{{ $inputClass }}" :class="errors.deadline && 'border-red-500!'" @input="errors.deadline = null">
                     <p x-show="errors.deadline" x-text="errors.deadline" class="{{ $errorClass }}"></p>
-                </div>
-
-                <div class="sm:col-span-2">
-                    <span class="{{ $labelClass }}">Status Awal {!! $required !!}</span>
-                    <div class="grid gap-2 sm:grid-cols-2">
-                        <label class="flex cursor-pointer gap-3 rounded-lg border p-3" :class="form.status === 'backlog' ? 'border-primary bg-primary-soft' : 'border-line'">
-                            <input type="radio" value="backlog" x-model="form.status" class="mt-0.5 accent-primary">
-                            <span><span class="block text-sm font-semibold text-ink">Back Log</span><span class="text-xs text-muted">Tugas belum siap dikerjakan.</span></span>
-                        </label>
-                        <label class="flex cursor-pointer gap-3 rounded-lg border p-3" :class="form.status === 'todo' ? 'border-primary bg-primary-soft' : 'border-line'">
-                            <input type="radio" value="todo" x-model="form.status" class="mt-0.5 accent-primary" @change="errors.pic_ids = null">
-                            <span><span class="block text-sm font-semibold text-ink">To Do</span><span class="text-xs text-muted">Siap dikerjakan, wajib memiliki PIC.</span></span>
-                        </label>
-                    </div>
                 </div>
             </fieldset>
 

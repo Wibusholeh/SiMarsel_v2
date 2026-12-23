@@ -76,6 +76,7 @@ async function tasklistPage(routes, sessionUser = PIC, apiReady = 'false') {
     const workflow = await load('pages/tasks/workflow.js');
     const evidence = await load('pages/tasks/evidence.js');
     const services = await load('services/tasks.js', { env: { VITE_TASK_API_READY: apiReady } });
+    const categories = await load('pages/tasks/categories.js');
     const page = await load('pages/tasks/index.js');
     const alpine = synthetic({
         default: {
@@ -93,9 +94,10 @@ async function tasklistPage(routes, sessionUser = PIC, apiReady = 'false') {
         '../../services/tasks': services,
         './workflow': workflow,
         './evidence': evidence,
+        './categories': categories,
     })[specifier];
 
-    for (const module of [http, workflow, evidence, services, page]) await module.link(resolve);
+    for (const module of [http, workflow, evidence, services, categories, page]) await module.link(resolve);
     await page.evaluate();
 
     // Alpine merges nested x-data scopes: the detail panel reads and calls the Tasklist parent.
@@ -146,7 +148,7 @@ const statusRequests = (requests) => requests.filter((request) => request.method
 test('Board drag sends exactly { status, version } to the status endpoint and moves the card with the new version', async () => {
     const { board, requests, toasts } = await tasklistPage({
         'GET /api/tasks': () => ({ json: { data: [task()], meta: { status_counts: {} } } }),
-        'PATCH /api/tasks/7/status': (body) => ({ json: { data: task({ status: body.status, version: body.version + 1 }), message: 'Status tugas berhasil diperbarui.' } }),
+        'PATCH /api/tasks/7/status': (body) => ({ json: { data: task({ status: body.status, version: body.version + 1, evidence_count: 1 }), message: 'Status tugas berhasil diperbarui.' } }),
     });
     await board.load();
 
@@ -167,9 +169,9 @@ test('Board drag sends exactly { status, version } to the status endpoint and mo
 
     // The next move is based on the version the server returned, not the one first loaded.
     board.draggingId = 7;
-    await board.drop('done');
-    assert.deepEqual(statusRequests(requests)[1].body, { status: 'done', version: 5 });
-    assert.deepEqual(board.tasksIn('done').map(({ id }) => id), [7]);
+    await board.drop('ready_review');
+    assert.deepEqual(statusRequests(requests)[1].body, { status: 'ready_review', version: 5 });
+    assert.deepEqual(board.tasksIn('ready_review').map(({ id }) => id), [7]);
 });
 
 test('Board drag based on an outdated version keeps the card, explains the conflict, and reloads the list', async () => {
@@ -202,18 +204,18 @@ test('Board drag based on an outdated version keeps the card, explains the confl
 
 test('Board drag rejected by a backend business rule shows the server reason and leaves the card in place', async () => {
     const { board, toasts } = await tasklistPage({
-        'GET /api/tasks': () => ({ json: { data: [task({ status: 'in_progress' })], meta: { status_counts: {} } } }),
+        'GET /api/tasks': () => ({ json: { data: [task({ status: 'in_progress', evidence_count: 1 })], meta: { status_counts: {} } } }),
         'PATCH /api/tasks/7/status': () => ({
             status: 422,
-            json: { message: 'Unggah evidence terlebih dahulu sebelum mengubah status ke Done.', errors: { status: ['Unggah evidence terlebih dahulu sebelum mengubah status ke Done.'] } },
+            json: { message: 'Unggah evidence terlebih dahulu sebelum mengubah status ke Ready Review.', errors: { status: ['Unggah evidence terlebih dahulu sebelum mengubah status ke Ready Review.'] } },
         }),
     });
     await board.load();
 
     board.draggingId = 7;
-    await board.drop('done');
+    await board.drop('ready_review');
 
-    assert.equal(toasts.at(-1).text, 'Unggah evidence terlebih dahulu sebelum mengubah status ke Done.');
+    assert.equal(toasts.at(-1).text, 'Unggah evidence terlebih dahulu sebelum mengubah status ke Ready Review.');
     assert.deepEqual(board.tasksIn('in_progress').map(({ id }) => id), [7]);
 });
 
@@ -281,7 +283,7 @@ test('Dragging On QA back to On Process opens the revision note form instead of 
     await board.load();
 
     board.draggingId = 7;
-    await board.drop('in_progress');
+    await board.drop('todo');
 
     assert.equal(board.detailId, 7);
     assert.equal(board.detailFocus, 'revision');
@@ -312,7 +314,7 @@ test('QA decisions send { decision, note, version } to the review endpoint, from
         'GET /api/tasks/7': () => ({ json: { data: reviewed } }),
         'GET /api/tasks/7/evidences': () => ({ json: { data: [] } }),
         'GET /api/tasks/7/activities': () => ({ json: { data: [] } }),
-        'POST /api/tasks/7/reviews': (body) => ({ json: { data: task({ ...reviewed, status: body.decision === 'approve' ? 'done' : 'in_progress', version: body.version + 1 }), message: 'ok' } }),
+        'POST /api/tasks/7/reviews': (body) => ({ json: { data: task({ ...reviewed, status: body.decision === 'approve' ? 'done' : 'todo', version: body.version + 1 }), message: 'ok' } }),
     }, ADMIN, 'true');
     await board.load();
 
@@ -335,11 +337,10 @@ test('QA decisions send { decision, note, version } to the review endpoint, from
 const createOptions = {
     divisions: [{ id: 3, code_division: 'MKT', name: 'Marketing' }, { id: 4, code_division: 'FIN', name: 'Finance' }],
     pics: [{ id: 10, fullname: 'Staff Marketing', role: 'EMP', division: { id: 3, code_division: 'MKT', name: 'Marketing' } }, { id: 12, fullname: 'Freelance Finance', role: 'FRL', division: { id: 4, code_division: 'FIN', name: 'Finance' } }],
-    categories: [{ id: 5, name: 'Konten', requires_review: true, evidence_required: true }],
+    categories: [{ id: 5, code: 'desain', name: 'Desain' }, { id: 9, code: 'lainnya', name: 'Lainnya' }],
     platforms: [{ id: 2, name: 'JadiASN' }],
     priorities: [{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }],
-    statuses: [{ value: 'backlog', label: 'Back Log' }, { value: 'todo', label: 'To Do' }],
-    defaults: { priority: 'medium', status: 'backlog' },
+    defaults: { priority: 'medium' },
 };
 
 async function createFormPage(postHandler, user = ADMIN) {
@@ -359,13 +360,13 @@ test('Create Task posts the StoreTaskRequest fields and the new task appears on 
     const { board, form, requests, toasts } = await createFormPage((body) => ({
         status: 201,
         json: {
-            data: task({ id: 21, title: body.title, status: body.status, pics: [{ id: 10, fullname: 'Staff Marketing' }], requires_review: true, version: 1 }),
+            data: task({ id: 21, title: body.title, status: 'backlog', pics: [{ id: 10, fullname: 'Staff Marketing' }], version: 1 }),
             message: 'Tugas berhasil dibuat.',
         },
     }));
 
     // <select x-model> yields strings, exactly as in the browser.
-    Object.assign(form.form, { title: '  Banner promo November  ', description: '', category_id: '5', division_id: '3', platform_id: '', status: 'todo', deadline: '2026-11-30' });
+    Object.assign(form.form, { title: '  Banner promo November  ', description: '', category_id: '5', division_id: '3', platform_id: '', deadline: '2026-11-30' });
     form.togglePic(10);
     form.togglePic(12);
     await form.submit();
@@ -373,11 +374,11 @@ test('Create Task posts the StoreTaskRequest fields and the new task appears on 
     const post = requests.find(({ method }) => method === 'POST');
     assert.equal(post.url, '/api/tasks');
     assert.deepEqual(post.body, {
-        title: 'Banner promo November', description: '', category_id: '5', division_id: '3', pic_ids: [10, 12], platform_id: '',
-        priority: 'medium', start_date: '', deadline: '2026-11-30', status: 'todo', requires_review: true,
+        title: 'Banner promo November', description: '', category_id: '5', category_other_description: '', division_id: '3', pic_ids: [10, 12], platform_id: '',
+        priority: 'medium', start_date: '', deadline: '2026-11-30',
     });
     assert.equal(board.createOpen, false);
-    assert.deepEqual(board.tasksIn('todo').map(({ id }) => id), [21]);
+    assert.deepEqual(board.tasksIn('backlog').map(({ id }) => id), [21]);
     assert.deepEqual([...board.pageRows].map(({ id }) => id), [21]);
     assert.equal(toasts.at(-1).title, 'Tugas Dibuat');
     assert.equal(board.tasksRevision, 1);
@@ -388,7 +389,7 @@ test('Create Task shows 422 errors on the fields and the duplicate-submission me
         status: 422,
         json: { message: 'invalid', errors: { deadline: ['Deadline tidak boleh sebelum hari ini.'], 'pic_ids.0': ['PIC tidak valid.'] } },
     }));
-    Object.assign(invalid.form.form, { title: 'A', division_id: '3' });
+    Object.assign(invalid.form.form, { title: 'A', division_id: '3', category_id: '5' });
     await invalid.form.submit();
     assert.equal(invalid.form.errors.deadline, 'Deadline tidak boleh sebelum hari ini.');
     assert.equal(invalid.form.errors.pic_ids, 'PIC tidak valid.');
@@ -398,7 +399,7 @@ test('Create Task shows 422 errors on the fields and the duplicate-submission me
         status: 409,
         json: { message: 'Tugas yang sama baru saja dikirim. Periksa daftar tugas sebelum mengirim ulang.' },
     }));
-    Object.assign(duplicate.form.form, { title: 'A', division_id: '3' });
+    Object.assign(duplicate.form.form, { title: 'A', division_id: '3', category_id: '5' });
     const listCalls = () => duplicate.requests.filter(({ url, method }) => url.startsWith('/api/tasks?') && method === 'GET').length;
     const listCallsBefore = listCalls();
     await duplicate.form.submit();
@@ -537,23 +538,23 @@ test('Detail buttons follow next_statuses, and Approve/Revision only show when t
 });
 
 test('A status move rejected in the detail shows the server reason and keeps the task where it was', async () => {
-    const working = task({ status: 'in_progress', next_statuses: [{ value: 'done', label: 'Done' }] });
+    const working = task({ status: 'in_progress', evidence_count: 1, next_statuses: [{ value: 'ready_review', label: 'Ready Review' }] });
     const { board, detail: createDetail, toasts, requests } = await tasklistPage({
         'GET /api/tasks': () => ({ json: { data: [working], meta: { status_counts: {} } } }),
         'GET /api/tasks/7': () => ({ json: { data: working } }),
-        'PATCH /api/tasks/7/status': () => ({ status: 422, json: { message: 'Data tidak valid.', errors: { status: ['Unggah evidence terlebih dahulu sebelum mengubah status ke Done.'] } } }),
+        'PATCH /api/tasks/7/status': () => ({ status: 422, json: { message: 'Data tidak valid.', errors: { status: ['Unggah evidence terlebih dahulu sebelum mengubah status ke Ready Review.'] } } }),
     });
     await board.load();
     board.detailId = 7;
     const detail = createDetail();
     await detail.open(7);
 
-    assert.deepEqual([...detail.transitions].map(({ to }) => to), ['done']);
+    assert.deepEqual([...detail.transitions].map(({ to }) => to), ['ready_review']);
     await detail.runTransition(detail.transitions[0]);
 
-    assert.deepEqual(statusRequests(requests)[0].body, { status: 'done', version: 4 });
+    assert.deepEqual(statusRequests(requests)[0].body, { status: 'ready_review', version: 4 });
     assert.equal(toasts.at(-1).title, 'Gagal');
-    assert.equal(toasts.at(-1).text, 'Unggah evidence terlebih dahulu sebelum mengubah status ke Done.');
+    assert.equal(toasts.at(-1).text, 'Unggah evidence terlebih dahulu sebelum mengubah status ke Ready Review.');
     assert.equal(detail.task.status, 'in_progress');
     assert.deepEqual(board.tasksIn('in_progress').map(({ id }) => id), [7]);
     assert.equal(detail.acting, null);
@@ -565,7 +566,7 @@ test('With the default config, Approve and Request Revision go to the review end
         const approved = body.decision === 'approve';
         const review = { id: 1, task_id: 7, cycle: 1, decision: body.decision, decision_label: approved ? 'Approve' : 'Request Revision', note: body.note, reviewer: { id: ADMIN.id, fullname: 'Admin' }, created_at: '2026-11-11T03:00:00Z' };
         const history = [{ id: 9, action: approved ? 'approved' : 'revision_requested', action_label: review.decision_label, description: body.note ?? '', changes: {}, actor: null, created_at: review.created_at }];
-        current = { ...current, status: approved ? 'done' : 'in_progress', version: body.version + 1, can_review: false, last_review: review, history };
+        current = { ...current, status: approved ? 'done' : 'todo', version: body.version + 1, can_review: false, last_review: review, history };
         return current;
     };
     const { board, detail: createDetail, requests, toasts } = await tasklistPage({
@@ -578,7 +579,7 @@ test('With the default config, Approve and Request Revision go to the review end
 
     // Board: On QA → On Process opens the revision form in the detail; the card stays until the note is sent.
     board.draggingId = 7;
-    await board.drop('in_progress');
+    await board.drop('todo');
     assert.equal(board.detailId, 7);
     assert.deepEqual(board.tasksIn('on_review').map(({ id }) => id), [7]);
     const detail = createDetail();
@@ -588,13 +589,13 @@ test('With the default config, Approve and Request Revision go to the review end
     await detail.submitReview();
     assert.deepEqual(reviews()[0].body, { decision: 'revision', note: 'Perbaiki ukuran banner.', version: 8 });
     assert.equal(reviews()[0].headers['X-CSRF-TOKEN'], 'csrf-test');
-    assert.equal(detail.task.status, 'in_progress');
+    assert.equal(detail.task.status, 'todo');
     assert.equal(detail.task.last_review.note, 'Perbaiki ukuran banner.');
     assert.deepEqual(detail.activities.map(({ action }) => action), ['revision_requested']);
     assert.equal(detail.reviewMode, null);
     assert.equal(toasts.at(-1).title, 'Revisi diminta');
     assert.equal(toasts.at(-1).text, 'Permintaan revisi berhasil dikirim.');
-    assert.deepEqual(board.tasksIn('in_progress').map(({ id }) => id), [7]);
+    assert.deepEqual(board.tasksIn('todo').map(({ id }) => id), [7]);
     assert.equal(board.tasks[0].version, 9);
 
     // Board: On QA → Done approves through the review endpoint and moves the card with the new version.
@@ -715,7 +716,7 @@ test('A revision dragged on a list that still allowed it is refused when the fre
     await board.load();
 
     board.draggingId = 7;
-    await board.drop('in_progress');
+    await board.drop('todo');
     const detail = createDetail();
     await detail.open(7);
 
@@ -2015,14 +2016,14 @@ test('A Manager or Supervisor who sees an On QA task without the review permissi
         assert.equal(board.canDrag({ ...reviewed, can_review: true }), true, `${user.role.code_role}: the review permission allows the drag`);
 
         board.draggingId = 7;
-        for (const status of ['done', 'in_progress']) {
+        for (const status of ['done', 'todo']) {
             assert.equal(board.dropState(status), 'denied');
             assert.equal(board.dropReason(status), 'Anda tidak memiliki izin untuk memberi keputusan QA pada tugas ini.');
         }
 
         await board.drop('done');
         board.draggingId = 7;
-        await board.drop('in_progress');
+        await board.drop('todo');
 
         assert.equal(requests.some(({ url }) => url.includes('/reviews')), false, `${user.role.code_role}: no review request`);
         assert.equal(requests.some(({ method }) => method !== 'GET'), false);
@@ -2764,4 +2765,49 @@ test('A multi-file drop submits each file and only retries a file rejected by th
     assert.deepEqual(attempted, ['laporan.pdf', 'foto.png', 'foto.png']);
     assert.deepEqual([...panel.evidences].map(({ file_name }) => file_name), ['foto.png', 'laporan.pdf']);
     assert.equal(panel.evidenceFiles.length, 0);
+});
+
+test('Create Task needs a category, and a description for Lainnya, before anything is sent', async () => {
+    const { form, requests } = await createFormPage(() => ({ status: 201, json: { data: task() } }));
+    Object.assign(form.form, { title: 'A', division_id: '3' });
+    await form.submit();
+    assert.equal(form.errors.category_id, 'Kategori pekerjaan wajib dipilih.');
+
+    form.form.category_id = '9';
+    assert.equal(form.needsOtherDescription, true);
+    await form.submit();
+    assert.equal(form.errors.category_other_description, 'Keterangan jenis pekerjaan wajib diisi.');
+    assert.equal(requests.some(({ method }) => method === 'POST'), false);
+});
+
+test('Master Kategori saves, toggles, and deletes through the category API, and shows 422 on the field', async () => {
+    const category = { id: 3, code: 'desain', name: 'Desain', is_active: true };
+    let rejectSave = true;
+    const page = await tasklistPage({
+        'GET /api/task-categories': () => ({ json: { data: [category] } }),
+        'POST /api/task-categories': () => (rejectSave
+            ? { status: 422, json: { message: 'invalid', errors: { name: ['Nama kategori sudah digunakan.'] } } }
+            : { status: 201, json: { message: 'Kategori berhasil ditambahkan.' } }),
+        'PATCH /api/task-categories/3/status': () => ({ json: { message: 'Kategori dinonaktifkan.' } }),
+        'DELETE /api/task-categories/3': () => ({ json: { message: 'Kategori dihapus.' } }),
+    }, ADMIN);
+    const master = page.instance('taskCategories');
+
+    master.openForm();
+    Object.assign(master.form, { name: 'desain', description: 'x' });
+    await master.save();
+    assert.equal(master.errors.name, 'Nama kategori sudah digunakan.');
+    assert.notEqual(master.editing, null);
+
+    rejectSave = false;
+    await master.save();
+    assert.equal(master.editing, null);
+
+    await master.toggle(category);
+    assert.deepEqual(page.requests.find(({ method }) => method === 'PATCH').body, { is_active: false });
+
+    master.deleting = category;
+    await master.remove();
+    assert.equal(master.deleting, null);
+    assert.equal(page.toasts.at(-1).text, 'Kategori dihapus.');
 });

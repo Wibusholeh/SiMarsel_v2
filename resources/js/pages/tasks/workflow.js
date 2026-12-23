@@ -75,16 +75,15 @@ export function assignmentRule(task, user) {
 }
 
 /**
- * Transition matrix TASK-05. `actor`: siapa yang boleh memindahkan; `when`: syarat tambahan.
+ * Transition matrix TASK-05. `actor`: siapa yang boleh memindahkan;
  */
 export const TRANSITIONS = [
-    { from: 'backlog', to: 'todo', actor: 'manager', label: 'Siap Dikerjakan' },
+    { from: 'backlog', to: 'todo', actor: 'any', label: 'Siap Dikerjakan' },
     { from: 'todo', to: 'in_progress', actor: 'pic', label: 'Mulai Kerjakan' },
-    { from: 'in_progress', to: 'ready_review', actor: 'pic', when: 'requires_review', label: 'Kirim ke QA' },
-    { from: 'in_progress', to: 'done', actor: 'pic', when: 'no_review', label: 'Selesaikan Tugas' },
+    { from: 'in_progress', to: 'ready_review', actor: 'pic', label: 'Kirim ke QA' },
     { from: 'ready_review', to: 'on_review', actor: 'manager', label: 'Mulai Review' },
     { from: 'on_review', to: 'done', actor: 'manager', label: 'Setujui', review: 'approve' },
-    { from: 'on_review', to: 'in_progress', actor: 'manager', label: 'Minta Revisi', review: 'revision' },
+    { from: 'on_review', to: 'todo', actor: 'manager', label: 'Minta Revisi', review: 'revision' },
 ];
 
 /**
@@ -99,15 +98,13 @@ export function transitionRule(task, to, user) {
 
     if (rule.actor === 'pic' && !isTaskPic(task, user)) return { ok: false, reason: 'Hanya PIC tugas ini yang dapat mengubah status tersebut.' };
     if (rule.actor === 'manager' && !managesTask(task, user)) return { ok: false, reason: 'Hanya Admin, Manajer, atau Supervisor divisi ini yang dapat mengubah status tersebut.' };
+    if (rule.actor === 'any' && !isTaskPic(task, user) && !managesTask(task, user)) return { ok: false, reason: 'Hanya PIC, Admin, Manajer, atau Supervisor divisi ini yang dapat mengubah status tersebut.' };
     // Permission ditentukan backend: ubah status lewat can_change_status, keputusan QA (Approve/Revisi) lewat can_review.
     if (!rule.review && task.can_change_status === false) return { ok: false, reason: 'Anda tidak memiliki izin untuk mengubah status tugas ini.' };
     if (rule.review && task.can_review !== true) return { ok: false, reason: 'Anda tidak memiliki izin untuk memberi keputusan QA pada tugas ini.' };
 
-    if (rule.when === 'requires_review' && !task.requires_review) return { ok: false, reason: 'Tugas ini tidak wajib QA. Gunakan status Done.' };
-    if (rule.when === 'no_review' && task.requires_review) return { ok: false, reason: 'Tugas ini wajib QA. Kirim ke Ready Review terlebih dahulu.' };
-
     if (rule.from === 'backlog' && !task.pics?.length) return { ok: false, reason: 'Tetapkan PIC terlebih dahulu sebelum tugas masuk To Do.' };
-    if (rule.actor === 'pic' && rule.to !== 'in_progress' && task.evidence_required && !task.evidence_count) {
+    if (rule.to === 'ready_review' && !task.evidence_count) {
         return { ok: false, reason: 'Tambahkan evidence terlebih dahulu sebelum mengirim hasil pekerjaan.' };
     }
 

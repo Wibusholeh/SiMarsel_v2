@@ -32,6 +32,13 @@
 
         @include('pages.tasks.components.backend-notice')
 
+        <div x-show="canManageCategories" x-cloak class="mt-3 flex gap-2" role="tablist" aria-label="Bagian Tasklist">
+            <button type="button" role="tab" class="{{ $button }}" :class="section === 'tasks' && 'bg-primary-soft! text-primary!'" :aria-selected="section === 'tasks'" @click="section = 'tasks'">Tugas</button>
+            <button type="button" role="tab" class="{{ $button }}" :class="section === 'categories' && 'bg-primary-soft! text-primary!'" :aria-selected="section === 'categories'" @click="section = 'categories'">Master Kategori</button>
+        </div>
+
+        <div x-show="section === 'tasks'">
+
         @include('pages.tasks.components.task-summary')
 
         <section class="{{ $card }} mt-3 p-2.5 sm:p-3" aria-label="Tampilan dan filter tugas">
@@ -43,6 +50,12 @@
             <div x-show="view === 'table'" x-cloak x-transition:enter="transition ease-[cubic-bezier(0.16,1,0.3,1)] duration-200" x-transition:enter-start="opacity-0 translate-y-1.5" x-transition:enter-end="opacity-100 translate-y-0">@include('pages.tasks.components.task-table')</div>
             <div x-show="view === 'timeline'" x-cloak x-transition:enter="transition ease-[cubic-bezier(0.16,1,0.3,1)] duration-200" x-transition:enter-start="opacity-0 translate-y-1.5" x-transition:enter-end="opacity-100 translate-y-0">@include('pages.tasks.components.task-timeline')</div>
             <div x-show="view === 'calendar'" x-cloak x-transition:enter="transition ease-[cubic-bezier(0.16,1,0.3,1)] duration-200" x-transition:enter-start="opacity-0 translate-y-1.5" x-transition:enter-end="opacity-100 translate-y-0">@include('pages.tasks.components.task-calendar')</div>
+        </div>
+
+        </div>
+
+        <div x-show="section === 'categories'" x-cloak class="mt-3">
+            @include('pages.tasks.components.task-categories')
         </div>
 
         @include('pages.tasks.components.task-detail')

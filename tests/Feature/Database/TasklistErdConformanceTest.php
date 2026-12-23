@@ -33,11 +33,11 @@ class TasklistErdConformanceTest extends TestCase
         ],
         'platforms' => ['id' => ['bigint', false], 'slug' => ['varchar(50)', false], 'name' => ['varchar(100)', false], 'created_at' => ['timestamp', true], 'updated_at' => ['timestamp', true]],
         'task_categories' => [
-            'id' => ['bigint', false], 'name' => ['varchar(100)', false], 'requires_review' => ['boolean', false], 'evidence_required' => ['boolean', false],
+            'id' => ['bigint', false], 'code' => ['varchar(120)', true], 'name' => ['varchar(100)', false], 'description' => ['text', true], 'is_active' => ['boolean', false], 'deleted_at' => ['timestamp', true], 'deleted_by' => ['bigint', true],
             'created_at' => ['timestamp', true], 'updated_at' => ['timestamp', true],
         ],
         'tasks' => [
-            'id' => ['bigint', false], 'title' => ['varchar(150)', false], 'description' => ['text', true], 'category_id' => ['bigint', true],
+            'category_other_description' => ['text', true], 'id' => ['bigint', false], 'title' => ['varchar(150)', false], 'description' => ['text', true], 'category_id' => ['bigint', true],
             'division_id' => ['bigint', false], 'platform_id' => ['bigint', true], 'creator_id' => ['bigint', true], 'priority' => ['varchar(10)', false],
             'status' => ['varchar(20)', false], 'start_date' => ['date', true], 'deadline' => ['date', true], 'requires_review' => ['boolean', false],
             'evidence_required' => ['boolean', false], 'completed_at' => ['timestamp', true], 'version' => ['int', false], 'deleted_at' => ['timestamp', true],
@@ -98,7 +98,7 @@ class TasklistErdConformanceTest extends TestCase
         'divisions' => [[['code_division'], true]],
         'accounts' => [[['username'], true]],
         'platforms' => [[['slug'], true]],
-        'task_categories' => [[['name'], true]],
+        'task_categories' => [[['name'], true], [['code'], true]],
         'tasks' => [[['division_id', 'status'], false], [['status', 'deadline'], false], [['start_date'], false], [['deleted_at'], false]],
         'task_divisions' => [[['task_id', 'division_id'], true]],
         'task_assignments' => [[['task_id', 'account_id', 'active_flag'], true], [['task_id', 'unassigned_at'], false], [['account_id', 'unassigned_at'], false]],

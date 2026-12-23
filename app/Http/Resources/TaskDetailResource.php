@@ -27,10 +27,13 @@ class TaskDetailResource extends TaskResource
             'description' => $this->description,
             'category' => $this->category ? [
                 'id' => $this->category->id,
+                'code' => $this->category->code,
                 'name' => $this->category->name,
-                'requires_review' => $this->category->requires_review,
-                'evidence_required' => $this->category->evidence_required,
+                'description' => $this->category->description,
+                'is_active' => $this->category->is_active,
+                'is_deleted' => $this->category->trashed(),
             ] : null,
+            'category_other_description' => $this->category_other_description,
             'platform' => $this->platform ? [
                 'id' => $this->platform->id,
                 'name' => $this->platform->name,

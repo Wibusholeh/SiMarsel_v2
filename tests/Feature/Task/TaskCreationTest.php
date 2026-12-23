@@ -32,9 +32,7 @@ class TaskCreationTest extends TestCase
 
     private Account $financeStaff;
 
-    private TaskCategory $reviewed;
-
-    private TaskCategory $unreviewed;
+    private TaskCategory $category;
 
     protected function setUp(): void
     {
@@ -54,8 +52,7 @@ class TaskCreationTest extends TestCase
         $this->staff = $this->account(Role::EMPLOYEE, 'mkt.staff', $this->marketing);
         $this->financeStaff = $this->account(Role::EMPLOYEE, 'fin.staff', $this->finance);
 
-        $this->reviewed = TaskCategory::where('name', 'Konten')->firstOrFail();
-        $this->unreviewed = TaskCategory::where('name', 'Administrasi')->firstOrFail();
+        $this->category = TaskCategory::where('code', 'desain')->firstOrFail();
     }
 
     // Akses
@@ -136,7 +133,7 @@ class TaskCreationTest extends TestCase
         $response = $this->actingAs($this->manager)
             ->postJson('/api/tasks', $this->payload([
                 'description' => 'Banner untuk promo November.',
-                'category_id' => $this->reviewed->id,
+                'category_id' => $this->category->id,
                 'platform_id' => $platform->id,
                 'priority' => 'high',
                 'start_date' => '2026-10-24',
@@ -144,7 +141,7 @@ class TaskCreationTest extends TestCase
             ]))
             ->assertCreated()
             ->assertJsonPath('data.title', 'Desain banner promo')
-            ->assertJsonPath('data.category.name', 'Konten')
+            ->assertJsonPath('data.category.name', 'Desain')
             ->assertJsonPath('data.platform.name', 'JADIASN')
             ->assertJsonPath('data.creator.id', $this->manager->id)
             ->assertJsonPath('data.priority', 'high')
@@ -155,7 +152,7 @@ class TaskCreationTest extends TestCase
             'id' => $response->json('data.id'),
             'title' => 'Desain banner promo',
             'description' => 'Banner untuk promo November.',
-            'category_id' => $this->reviewed->id,
+            'category_id' => $this->category->id,
             'division_id' => $this->marketing->id,
             'platform_id' => $platform->id,
             'creator_id' => $this->manager->id,
@@ -192,26 +189,25 @@ class TaskCreationTest extends TestCase
         $this->assertSame($this->manager->id, Task::sole()->creator_id);
     }
 
-    public function test_only_title_and_division_are_required_for_a_backlog_task(): void
+    public function test_only_title_division_and_category_are_required(): void
     {
         $this->actingAs($this->manager)
-            ->postJson('/api/tasks', ['title' => 'Ide konten', 'division_id' => $this->marketing->id])
+            ->postJson('/api/tasks', ['title' => 'Ide konten', 'division_id' => $this->marketing->id, 'category_id' => $this->category->id])
             ->assertCreated()
             ->assertJsonPath('data.status', TaskStatus::Backlog->value)
             ->assertJsonPath('data.priority', TaskPriority::Medium->value)
-            ->assertJsonPath('data.pics', [])
-            ->assertJsonPath('data.requires_review', false);
+            ->assertJsonPath('data.pics', []);
     }
 
     public function test_new_task_appears_in_the_task_list(): void
     {
-        $this->actingAs($this->manager)->postJson('/api/tasks', $this->payload(['status' => 'todo']))->assertCreated();
+        $this->actingAs($this->manager)->postJson('/api/tasks', $this->payload())->assertCreated();
 
         $this->actingAs($this->manager)
             ->getJson('/api/tasks')
             ->assertOk()
             ->assertJsonPath('data.0.title', 'Desain banner promo')
-            ->assertJsonPath('meta.status_counts.todo', 1);
+            ->assertJsonPath('meta.status_counts.backlog', 1);
     }
 
     // Validasi
@@ -224,6 +220,7 @@ class TaskCreationTest extends TestCase
             ->assertJsonValidationErrors([
                 'title' => 'Judul tugas wajib diisi.',
                 'division_id' => 'Divisi wajib diisi.',
+                'category_id' => 'Kategori pekerjaan wajib diisi.',
             ]);
     }
 
@@ -239,7 +236,7 @@ class TaskCreationTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'division_id' => 'Divisi tidak ditemukan.',
-                'category_id' => 'Kategori tidak ditemukan.',
+                'category_id' => 'Kategori pekerjaan tidak ditemukan.',
                 'platform_id' => 'Platform tidak ditemukan.',
             ]);
     }
@@ -252,28 +249,14 @@ class TaskCreationTest extends TestCase
             ->assertJsonValidationErrors(['priority' => 'Prioritas harus Low, Medium, High, atau Urgent.']);
     }
 
-    public function test_task_can_only_start_in_backlog_or_todo(): void
+    public function test_every_new_task_starts_in_back_log_and_requires_review_and_evidence(): void
     {
         $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['status' => 'done']))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Status awal harus Back Log atau To Do.']);
-    }
-
-    public function test_todo_task_requires_a_pic(): void
-    {
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['status' => 'todo', 'pic_ids' => null]))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['pic_ids' => 'PIC wajib diisi untuk tugas berstatus To Do.']);
-    }
-
-    public function test_todo_task_with_a_valid_pic_is_saved_as_todo(): void
-    {
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['status' => 'todo']))
+            ->postJson('/api/tasks', $this->payload(['status' => 'done', 'requires_review' => false, 'evidence_required' => false]))
             ->assertCreated()
-            ->assertJsonPath('data.status', TaskStatus::Todo->value);
+            ->assertJsonPath('data.status', TaskStatus::Backlog->value)
+            ->assertJsonPath('data.requires_review', true)
+            ->assertJsonPath('data.evidence_required', true);
     }
 
     public function test_pics_must_be_active_accounts_with_a_pic_role(): void
@@ -326,31 +309,34 @@ class TaskCreationTest extends TestCase
 
     // Kewajiban QA
 
-    public function test_category_that_requires_qa_always_requires_review(): void
+    public function test_an_inactive_or_deleted_category_cannot_be_chosen(): void
     {
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['category_id' => $this->reviewed->id, 'requires_review' => false]))
-            ->assertCreated()
-            ->assertJsonPath('data.requires_review', true);
+        $inactive = TaskCategory::create(['name' => 'Lama', 'description' => 'x', 'is_active' => false]);
+        $deleted = TaskCategory::create(['name' => 'Hapus', 'description' => 'x']);
+        $deleted->delete();
 
-        $this->assertTrue(Task::sole()->requires_review);
+        foreach ([$inactive, $deleted] as $category) {
+            $this->actingAs($this->manager)
+                ->postJson('/api/tasks', $this->payload(['category_id' => $category->id]))
+                ->assertJsonValidationErrors(['category_id' => 'Kategori pekerjaan tidak ditemukan.']);
+        }
     }
 
-    public function test_category_without_qa_follows_the_requested_value(): void
+    public function test_lainnya_requires_a_description_that_other_categories_drop(): void
     {
-        $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['category_id' => $this->unreviewed->id]))
-            ->assertCreated()
-            ->assertJsonPath('data.requires_review', false);
+        $other = TaskCategory::where('code', TaskCategory::CODE_OTHER)->firstOrFail();
 
         $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload([
-                'title' => 'Rekap absensi',
-                'category_id' => $this->unreviewed->id,
-                'requires_review' => true,
-            ]))
+            ->postJson('/api/tasks', $this->payload(['category_id' => $other->id]))
+            ->assertJsonValidationErrors(['category_other_description' => 'Keterangan jenis pekerjaan wajib diisi.']);
+
+        $this->postJson('/api/tasks', $this->payload(['category_id' => $other->id, 'category_other_description' => 'Dekorasi']))
             ->assertCreated()
-            ->assertJsonPath('data.requires_review', true);
+            ->assertJsonPath('data.category_other_description', 'Dekorasi');
+
+        $this->postJson('/api/tasks', $this->payload(['title' => 'Poster', 'category_other_description' => 'Diabaikan']))
+            ->assertCreated()
+            ->assertJsonPath('data.category_other_description', null);
     }
 
     // Pengiriman berulang
@@ -381,10 +367,10 @@ class TaskCreationTest extends TestCase
     public function test_rejected_submission_does_not_block_the_corrected_one(): void
     {
         $this->actingAs($this->manager)
-            ->postJson('/api/tasks', $this->payload(['status' => 'todo', 'pic_ids' => null]))
+            ->postJson('/api/tasks', $this->payload(['priority' => 'critical']))
             ->assertUnprocessable();
 
-        $this->actingAs($this->manager)->postJson('/api/tasks', $this->payload(['status' => 'todo']))->assertCreated();
+        $this->actingAs($this->manager)->postJson('/api/tasks', $this->payload())->assertCreated();
     }
 
     public function test_different_tasks_sent_back_to_back_are_both_created(): void
@@ -401,6 +387,7 @@ class TaskCreationTest extends TestCase
             ->postJson('/api/tasks', [
                 'title' => 'Desain banner promo',
                 'division_id' => $this->marketing->id,
+                'category_id' => $this->category->id,
                 'pic_ids' => [$this->staff->id],
             ])
             ->assertCreated();
@@ -410,15 +397,18 @@ class TaskCreationTest extends TestCase
                 'pic_ids' => [$this->staff->id],
                 'title' => 'Desain banner promo',
                 'division_id' => $this->marketing->id,
+                'category_id' => $this->category->id,
             ],
             'id sebagai string' => [
                 'title' => 'Desain banner promo',
                 'division_id' => (string) $this->marketing->id,
+                'category_id' => $this->category->id,
                 'pic_ids' => [(string) $this->staff->id],
             ],
             'default dikirim eksplisit' => [
                 'title' => 'Desain banner promo',
                 'division_id' => $this->marketing->id,
+                'category_id' => $this->category->id,
                 'pic_ids' => [$this->staff->id],
                 'priority' => 'medium',
                 'status' => 'backlog',
@@ -427,9 +417,9 @@ class TaskCreationTest extends TestCase
             'field opsional dikirim null' => [
                 'title' => 'Desain banner promo',
                 'division_id' => $this->marketing->id,
+                'category_id' => $this->category->id,
                 'pic_ids' => [$this->staff->id],
                 'description' => null,
-                'category_id' => null,
                 'deadline' => null,
             ],
         ];
@@ -506,13 +496,9 @@ class TaskCreationTest extends TestCase
                 ['id' => $this->financeStaff->id, 'fullname' => 'fin.staff', 'role' => Role::EMPLOYEE, 'division' => ['id' => $this->finance->id, 'code_division' => 'FIN', 'name' => 'Finance']],
                 ['id' => $this->staff->id, 'fullname' => 'mkt.staff', 'role' => Role::EMPLOYEE, 'division' => ['id' => $this->marketing->id, 'code_division' => 'MKT', 'name' => 'Marketing']],
             ])
-            ->assertJsonPath('data.statuses', [
-                ['value' => 'backlog', 'label' => 'Back Log'],
-                ['value' => 'todo', 'label' => 'To Do'],
-            ])
-            ->assertJsonPath('data.defaults', ['priority' => 'medium', 'status' => 'backlog'])
+            ->assertJsonPath('data.defaults', ['priority' => 'medium'])
             ->assertJsonCount(4, 'data.priorities')
-            ->assertJsonFragment(['name' => 'Konten', 'requires_review' => true]);
+            ->assertJsonPath('data.categories.8.code', TaskCategory::CODE_OTHER);
     }
 
     public function test_manager_create_options_list_every_division_and_pics_of_every_division(): void
@@ -533,6 +519,7 @@ class TaskCreationTest extends TestCase
         return [
             'title' => 'Desain banner promo',
             'division_id' => $this->marketing->id,
+            'category_id' => $this->category->id,
             'pic_ids' => [$this->staff->id],
             ...$overrides,
         ];

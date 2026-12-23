@@ -135,6 +135,7 @@ class TaskStatusTransitionTest extends TestCase
     {
         $freelance = $this->account(Role::FREELANCE, 'freelance', null);
         $task = $this->task(TaskStatus::Backlog, pics: [$freelance]);
+        $task->evidences()->create(['submitter_id' => $freelance->id, 'type' => TaskEvidence::LINK, 'url' => 'https://example.com/hasil']);
 
         foreach (['todo' => 1, 'in_progress' => 2, 'ready_review' => 3] as $status => $version) {
             $this->actingAs($freelance)
@@ -211,6 +212,7 @@ class TaskStatusTransitionTest extends TestCase
     {
         foreach ([$this->admin, $this->financeManager, $this->supervisor] as $account) {
             $task = $this->task(TaskStatus::Backlog);
+            $task->evidences()->create(['submitter_id' => $this->staff->id, 'type' => TaskEvidence::LINK, 'url' => 'https://example.com/hasil']);
 
             foreach (['todo' => 1, 'in_progress' => 2, 'ready_review' => 3] as $status => $version) {
                 $this->actingAs($account)
@@ -234,63 +236,19 @@ class TaskStatusTransitionTest extends TestCase
 
     public function test_pic_submits_a_task_that_requires_qa_to_ready_review(): void
     {
-        $task = $this->task(TaskStatus::InProgress, ['requires_review' => true]);
+        $task = $this->task(TaskStatus::InProgress);
+        $task->evidences()->create(['submitter_id' => $this->staff->id, 'type' => TaskEvidence::LINK, 'url' => 'https://example.com/hasil']);
 
         $this->actingAs($this->staff)
             ->patchJson($this->url($task), $this->payload('done'))
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
-                'status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas ini wajib melalui Ready Review dan On Review sebelum Done.',
+                'status' => 'Status tidak dapat diubah dari On Process ke Done. Tugas wajib melalui Ready Review dan On Review sebelum Done.',
             ]);
 
         $this->patchJson($this->url($task), $this->payload('ready_review'))
             ->assertOk()
             ->assertJsonPath('data.status', 'ready_review');
-    }
-
-    public function test_only_a_reviewer_finishes_a_task_without_review(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['requires_review' => false]);
-
-        $this->actingAs($this->staff)
-            ->patchJson($this->url($task), $this->payload('ready_review'))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Status tidak dapat diubah dari On Process ke Ready Review.']);
-
-        $this->patchJson($this->url($task), $this->payload('done'))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Hanya Admin, Manajer, atau Supervisor divisi yang dapat mengubah status dari On Process ke Done.']);
-
-        $this->assertSame(TaskStatus::InProgress, $task->fresh()->status);
-
-        $this->actingAs($this->supervisor)
-            ->patchJson($this->url($task), $this->payload('done'))
-            ->assertOk()
-            ->assertJsonPath('data.status', 'done')
-            ->assertJsonPath('data.completed_at', now()->toIso8601ZuluString())
-            ->assertJsonPath('data.history.0.action', TaskActivity::STATUS_CHANGED)
-            ->assertJsonPath('data.history.0.actor.id', $this->supervisor->id)
-            ->assertJsonPath('data.history.0.changes', ['status' => ['old' => 'in_progress', 'new' => 'done']]);
-    }
-
-    public function test_a_manager_who_is_the_pic_may_also_finish_their_own_task_without_review(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['requires_review' => false], [$this->manager]);
-
-        $this->actingAs($this->manager)
-            ->patchJson($this->url($task), $this->payload('done'))
-            ->assertOk()
-            ->assertJsonPath('data.status', 'done');
-    }
-
-    public function test_reviewer_finishing_a_task_without_review_still_needs_the_required_evidence(): void
-    {
-        $task = $this->task(TaskStatus::InProgress, ['requires_review' => false, 'evidence_required' => true]);
-
-        $this->actingAs($this->manager)
-            ->patchJson($this->url($task), $this->payload('done'))
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['status' => 'Unggah evidence terlebih dahulu sebelum mengubah status ke Done.']);
     }
 
     public function test_pic_must_submit_evidence_first_when_it_is_required(): void
@@ -337,7 +295,7 @@ class TaskStatusTransitionTest extends TestCase
 
     public function test_review_decisions_are_not_made_through_a_status_change(): void
     {
-        foreach (['done', 'backlog'] as $status) {
+        foreach (['done', 'todo'] as $status) {
             $task = $this->task(TaskStatus::OnReview);
 
             $this->actingAs($this->manager)
@@ -353,7 +311,7 @@ class TaskStatusTransitionTest extends TestCase
     {
         $task = $this->task(TaskStatus::OnReview);
 
-        foreach (['done', 'backlog'] as $status) {
+        foreach (['done', 'todo'] as $status) {
             $this->actingAs($this->staff)
                 ->patchJson($this->url($task), $this->payload($status))
                 ->assertUnprocessable()
@@ -456,16 +414,6 @@ class TaskStatusTransitionTest extends TestCase
         $this->actingAs($this->manager)
             ->getJson("/api/tasks/{$task->id}")
             ->assertJsonPath('data.next_statuses', [['value' => 'in_progress', 'label' => 'On Process']]);
-
-        $withoutReview = $this->task(TaskStatus::InProgress, ['requires_review' => false]);
-
-        $this->actingAs($this->staff)
-            ->getJson("/api/tasks/{$withoutReview->id}")
-            ->assertJsonPath('data.next_statuses', []);
-
-        $this->actingAs($this->supervisor)
-            ->getJson("/api/tasks/{$withoutReview->id}")
-            ->assertJsonPath('data.next_statuses', [['value' => 'done', 'label' => 'Done']]);
 
         $readyReview = $this->task(TaskStatus::ReadyReview);
 

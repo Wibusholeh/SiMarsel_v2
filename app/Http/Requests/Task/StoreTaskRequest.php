@@ -3,13 +3,14 @@
 namespace App\Http\Requests\Task;
 
 use App\Enums\TaskPriority;
-use App\Enums\TaskStatus;
 use App\Models\Account;
 use App\Models\Division;
+use App\Models\TaskCategory;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 class StoreTaskRequest extends FormRequest
 {
@@ -33,18 +34,13 @@ class StoreTaskRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'category_id' => ['nullable', 'integer', Rule::exists('task_categories', 'id')],
+            'category_id' => ['required', 'integer', $this->selectableCategory()],
+            'category_other_description' => [Rule::requiredIf($this->isOtherCategory($this->input('category_id'))), 'nullable', 'string', 'max:1000'],
             'division_id' => ['required', 'integer', Rule::exists('divisions', 'id'), $this->creatableDivision()],
             'platform_id' => ['nullable', 'integer', Rule::exists('platforms', 'id')],
-            'pic_ids' => [
-                'nullable',
-                Rule::requiredIf($this->input('status') === TaskStatus::Todo->value),
-                'array',
-                'max:'.self::MAX_PICS,
-            ],
+            'pic_ids' => ['nullable', 'array', 'max:'.self::MAX_PICS],
             'pic_ids.*' => ['integer', 'distinct', $this->assignablePic()],
             'priority' => ['nullable', Rule::in(array_column(TaskPriority::cases(), 'value'))],
-            'status' => ['nullable', Rule::in(array_column(TaskStatus::initial(), 'value'))],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'deadline' => [
                 'nullable',
@@ -52,8 +48,6 @@ class StoreTaskRequest extends FormRequest
                 'after_or_equal:today',
                 ...($this->filled('start_date') ? ['after_or_equal:start_date'] : []),
             ],
-            'requires_review' => ['nullable', 'boolean'],
-            'evidence_required' => ['nullable', 'boolean'],
         ];
     }
 
@@ -66,7 +60,6 @@ class StoreTaskRequest extends FormRequest
     {
         return [
             'required' => ':attribute wajib diisi.',
-            'pic_ids.required' => 'PIC wajib diisi untuk tugas berstatus To Do.',
             'pic_ids.array' => 'PIC tidak valid.',
             'pic_ids.max' => 'PIC maksimal :max orang.',
             'pic_ids.*.distinct' => 'PIC yang sama dipilih lebih dari sekali.',
@@ -76,7 +69,6 @@ class StoreTaskRequest extends FormRequest
             'boolean' => ':attribute tidak valid.',
             'exists' => ':attribute tidak ditemukan.',
             'priority.in' => ':attribute harus Low, Medium, High, atau Urgent.',
-            'status.in' => ':attribute harus Back Log atau To Do.',
             'date_format' => ':attribute harus berformat YYYY-MM-DD.',
             'deadline.after_or_equal' => 'Deadline tidak boleh sebelum hari ini atau sebelum tanggal mulai.',
         ];
@@ -92,18 +84,26 @@ class StoreTaskRequest extends FormRequest
         return [
             'title' => 'Judul tugas',
             'description' => 'Deskripsi',
-            'category_id' => 'Kategori',
+            'category_id' => 'Kategori pekerjaan',
+            'category_other_description' => 'Keterangan jenis pekerjaan',
             'division_id' => 'Divisi',
             'platform_id' => 'Platform',
             'pic_ids' => 'PIC',
             'pic_ids.*' => 'PIC',
             'priority' => 'Prioritas',
-            'status' => 'Status awal',
             'start_date' => 'Tanggal mulai',
             'deadline' => 'Deadline',
-            'requires_review' => 'Kewajiban review',
-            'evidence_required' => 'Kewajiban evidence',
         ];
+    }
+
+    protected function selectableCategory(): Exists
+    {
+        return Rule::exists('task_categories', 'id')->where('is_active', true)->whereNull('deleted_at');
+    }
+
+    protected function isOtherCategory(mixed $id): bool
+    {
+        return is_numeric($id) && TaskCategory::withTrashed()->find($id)?->isOther() === true;
     }
 
     /**

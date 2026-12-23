@@ -35,6 +35,7 @@ use App\Http\Controllers\Promo\PromoCodeSummaryController;
 use App\Http\Controllers\Promo\PromoSourceController;
 use App\Http\Controllers\Promo\PromoTrendController;
 use App\Http\Controllers\Promo\UnregisteredPromoCodeController;
+use App\Http\Controllers\Task\TaskCategoryController;
 use App\Http\Controllers\Task\TaskController;
 use App\Http\Controllers\Task\TaskMonitoringController;
 use App\Models\Account;
@@ -44,6 +45,7 @@ use App\Models\Funnel;
 use App\Models\PromoCode;
 use App\Models\PromoSource;
 use App\Models\Task;
+use App\Models\TaskCategory;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\Route;
 
@@ -284,6 +286,31 @@ Route::middleware('auth')->group(function () {
             ->whereNumber('transaction')
             ->can('view', 'transaction')
             ->name('show');
+    });
+
+    Route::prefix('task-categories')->name('api.task-categories.')->group(function () {
+        Route::get('/', [TaskCategoryController::class, 'index'])
+            ->can('viewAny', TaskCategory::class)
+            ->name('index');
+        Route::post('/', [TaskCategoryController::class, 'store'])
+            ->can('create', TaskCategory::class)
+            ->name('store');
+        Route::get('/{category}', [TaskCategoryController::class, 'show'])
+            ->whereNumber('category')
+            ->can('view', 'category')
+            ->name('show');
+        Route::patch('/{category}', [TaskCategoryController::class, 'update'])
+            ->whereNumber('category')
+            ->can('update', 'category')
+            ->name('update');
+        Route::delete('/{category}', [TaskCategoryController::class, 'destroy'])
+            ->whereNumber('category')
+            ->can('delete', 'category')
+            ->name('destroy');
+        Route::patch('/{category}/status', [TaskCategoryController::class, 'status'])
+            ->whereNumber('category')
+            ->can('update', 'category')
+            ->name('status');
     });
 
     Route::prefix('tasks')->name('api.tasks.')->group(function () {

@@ -26,6 +26,8 @@ class Permission extends Model
 
     public const TASK_CHANGE_STATUS = 'task.change_status';
 
+    public const TASK_CATEGORY_MANAGE = 'task_category.manage';
+
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'role_permissions');

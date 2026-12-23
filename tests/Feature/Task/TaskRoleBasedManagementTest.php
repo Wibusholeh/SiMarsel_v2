@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\Task;
 use App\Models\TaskActivity;
 use App\Models\TaskAssignment;
+use App\Models\TaskCategory;
 use App\Models\TaskEvidence;
 use App\Services\TaskEvidenceService;
 use Database\Seeders\DatabaseSeeder;
@@ -211,16 +212,16 @@ class TaskRoleBasedManagementTest extends TestCase
         $this->assertSame(['other', 'staff', 'supervisor'], $names('supervisor'));
 
         $this->actingAs($this->accounts['supervisor'])
-            ->postJson('/api/tasks', ['title' => 'Lintas divisi', 'division_id' => $this->marketing->id, 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['finstaff']->id]])
+            ->postJson('/api/tasks', ['title' => 'Lintas divisi', 'division_id' => $this->marketing->id, 'category_id' => TaskCategory::value('id'), 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['finstaff']->id]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['pic_ids.1' => 'Supervisor hanya dapat menugaskan PIC dari divisinya sendiri.']);
 
         $this->actingAs($this->accounts['supervisor'])
-            ->postJson('/api/tasks', ['title' => 'Divisi sendiri', 'division_id' => $this->marketing->id, 'status' => 'todo', 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['supervisor']->id]])
+            ->postJson('/api/tasks', ['title' => 'Divisi sendiri', 'division_id' => $this->marketing->id, 'category_id' => TaskCategory::value('id'), 'status' => 'todo', 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['supervisor']->id]])
             ->assertCreated();
 
         $this->actingAs($this->accounts['manager'])
-            ->postJson('/api/tasks', ['title' => 'Manajer lintas divisi', 'division_id' => $this->marketing->id, 'status' => 'todo', 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['finstaff']->id, $this->accounts['freelance']->id]])
+            ->postJson('/api/tasks', ['title' => 'Manajer lintas divisi', 'division_id' => $this->marketing->id, 'category_id' => TaskCategory::value('id'), 'status' => 'todo', 'pic_ids' => [$this->accounts['staff']->id, $this->accounts['finstaff']->id, $this->accounts['freelance']->id]])
             ->assertCreated();
     }
 
@@ -349,8 +350,6 @@ class TaskRoleBasedManagementTest extends TestCase
                 'division_id' => $this->marketing->id,
                 'creator_id' => $this->accounts['admin']->id,
                 'status' => TaskStatus::Backlog,
-                'requires_review' => true,
-                'evidence_required' => false,
                 'start_date' => null,
                 'deadline' => null,
                 ...$attributes,

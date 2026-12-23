@@ -2,7 +2,7 @@
 
 Kontrak data untuk halaman **Tasklist** (`/tasks`): Board, Table, ringkasan, Timeline, Calendar, detail tugas, pembuatan tugas, penugasan PIC, workflow status, evidence, review, dan histori (TASK-01 s.d. TASK-11).
 
-**Status: Board/Table, ringkasan, Timeline, Calendar, pembuatan, detail, edit, penugasan, workflow status, evidence, review, dan histori tugas terintegrasi dengan backend.** `GET /api/tasks/meta`, `GET /api/tasks`, `GET /api/tasks/monitoring`, `GET /api/tasks/schedule`, `GET /api/tasks/calendar`, `GET /api/tasks/create-options`, `POST /api/tasks`, `GET /api/tasks/{id}`, `GET /api/tasks/{id}/preview`, `PATCH /api/tasks/{id}`, `GET /api/tasks/{id}/assignment-options`, `PATCH /api/tasks/{id}/assignment`, `PATCH /api/tasks/{id}/status`, `GET /api/tasks/{id}/evidences`, `POST /api/tasks/{id}/evidences`, `POST /api/tasks/{id}/reviews`, `GET /api/tasks/{id}/activities`, `GET /api/tasks/{id}/comments`, dan `POST /api/tasks/{id}/comments` dipanggil langsung, tanpa bergantung pada `VITE_TASK_API_READY`. Daftar evidence di detail diambil dari `evidence` pada `GET /api/tasks/{id}`. Keputusan review dari Board (drag On Review → Done untuk approve, On Review → Back Log membuka form revisi) dan dari detail selalu memakai `POST /api/tasks/{id}/reviews` dengan `version`, tidak pernah `PATCH /status`; drag keputusan review di Board serta tombol dan form keputusan di detail mengikuti `can_review`. Filter daftar tugas dikirim ke API; endpoint Tasklist tambahan tetap dinonaktifkan sampai tersedia.
+**Status: Board/Table, ringkasan, Timeline, Calendar, pembuatan, detail, edit, penugasan, workflow status, evidence, review, dan histori tugas terintegrasi dengan backend.** `GET /api/tasks/meta`, `GET /api/tasks`, `GET /api/tasks/monitoring`, `GET /api/tasks/schedule`, `GET /api/tasks/calendar`, `GET /api/tasks/create-options`, `POST /api/tasks`, `GET /api/tasks/{id}`, `GET /api/tasks/{id}/preview`, `PATCH /api/tasks/{id}`, `GET /api/tasks/{id}/assignment-options`, `PATCH /api/tasks/{id}/assignment`, `PATCH /api/tasks/{id}/status`, `GET /api/tasks/{id}/evidences`, `POST /api/tasks/{id}/evidences`, `POST /api/tasks/{id}/reviews`, `GET /api/tasks/{id}/activities`, `GET /api/tasks/{id}/comments`, dan `POST /api/tasks/{id}/comments` dipanggil langsung, tanpa bergantung pada `VITE_TASK_API_READY`. Daftar evidence di detail diambil dari `evidence` pada `GET /api/tasks/{id}`. Keputusan review dari Board (drag On Review → Done untuk approve, On Review → To Do membuka form revisi) dan dari detail selalu memakai `POST /api/tasks/{id}/reviews` dengan `version`, tidak pernah `PATCH /status`; drag keputusan review di Board serta tombol dan form keputusan di detail mengikuti `can_review`. Filter daftar tugas dikirim ke API; endpoint Tasklist tambahan tetap dinonaktifkan sampai tersedia.
 
 Wajib login. Header dan kode error umum mengikuti [authentication.md](authentication.md). Tanggal memakai format `YYYY-MM-DD`; waktu memakai ISO 8601.
 
@@ -66,16 +66,16 @@ Backend **wajib** menerapkan aturan ini di setiap endpoint. Aturan di frontend h
 ```
 
 - `priority`: `low` | `medium` | `high` | `urgent`.
-- `status`: `backlog` | `todo` | `in_progress` | `ready_review` | `on_review` | `done` (label: Back Log, To Do, On Process, Ready Review, On Review, Done).
+- `status`: `backlog` | `todo` | `in_progress` | `ready_review` | PIC aktif mana pun, Admin/Manajer, atau Supervisor divisinya; minimal satu evidence |
 - `pics`: semua PIC aktif, urut nama; `[]` bila belum ada PIC. Tidak ada Lead PIC. Field `pic` (satu PIC) sudah dihapus.
 - `can_change_status`: `true` bila user boleh memindahkan status tugas ini sekarang lewat endpoint status (permission `task.change_status` serta PIC aktif atau pengelola sampai Ready Review; hanya reviewer ke On Review dan Done). Board hanya mengizinkan drag bila `true`; keputusan review dari `on_review` mengikuti `can_review`.
-- `can_review`: `true` bila user boleh memberi keputusan review (approve/revisi) sekarang: tugas `on_review` yang wajib review, akun aktif dengan permission `task.review`, dan Admin/Manajer untuk semua divisi atau Supervisor untuk divisinya. Board hanya mengizinkan drag On Review → Done/Back Log bila `true`.
+- `can_review`: `true` bila user boleh memberi keputusan review (approve/revisi) sekarang: tugas `on_review`, akun aktif dengan permission `task.review`, dan Admin/Manajer untuk semua divisi atau Supervisor untuk divisinya. Board hanya mengizinkan drag On Review → Done/To Do bila `true`.
 - `can_assign`: `true` bila user boleh mengatur PIC tugas ini sekarang.
 - `can_delete`: `true` bila user boleh menghapus tugas ini sekarang (Admin dan Manajer semua divisi, Supervisor divisinya; bukan untuk tugas Done).
 - `start_date` dan `deadline` boleh `null`.
 - `version` dipakai untuk mencegah perubahan berbasis data lama (lihat 409).
 
-**TaskDetail** = Task ditambah `description`, `category` (`{ id, name, requires_review, evidence_required }` | null), `platform` (`{ id, name }` | null), `creator` (`{ id, fullname }` | null), `assignments` (array Assignment: riwayat PIC aktif dan yang sudah dilepas, terlama lebih dulu), `evidence` (array Evidence), `history` (array Activity), `reviews` (semua Review, terbaru lebih dulu), `last_review` (Review terbaru | null), `can_comment` (`true` bila user boleh mengirim komentar saat ini; lihat [Komentar](#komentar--balasan-task-16)), `editable_fields`, `next_statuses`, `created_at`, dan `completed_at`. `next_statuses` tidak memuat status tujuan dari `on_review`, karena keputusan review memakai endpoint review.
+**TaskDetail** = Task ditambah `description`, `category` (`{ id, code, name, description, is_active, is_deleted }` | null; kategori nonaktif atau terhapus tetap dikembalikan), `category_other_description` (string | null), `platform` (`{ id, name }` | null), `creator` (`{ id, fullname }` | null), `assignments` (array Assignment: riwayat PIC aktif dan yang sudah dilepas, terlama lebih dulu), `evidence` (array Evidence), `history` (array Activity), `reviews` (semua Review, terbaru lebih dulu), `last_review` (Review terbaru | null), `can_comment` (`true` bila user boleh mengirim komentar saat ini; lihat [Komentar](#komentar--balasan-task-16)), `editable_fields`, `next_statuses`, `created_at`, dan `completed_at`. `next_statuses` tidak memuat status tujuan dari `on_review`, karena keputusan review memakai endpoint review.
 
 **Activity** (histori, `GET /api/tasks/{id}/activities`):
 
@@ -101,12 +101,12 @@ Backend **wajib** menerapkan aturan ini di setiap endpoint. Aturan di frontend h
 |---|---|---|
 | `GET /api/tasks/meta` | – | `{ data: { role, role_code, permissions, division, default_division, can_create, divisions, pics, statuses, priorities } }`. `pics` = PIC aktif dari tugas yang boleh dilihat akun itu (`{ id, fullname }`, urut nama, masing-masing sekali), untuk filter PIC Tasklist. `role` tetap `admin` \| `manager` \| `staff`; `role_code` = kode role akun (`ADM`, `MGR`, `SPV`, `EMP`, `FRL`); `permissions` = kode permission role itu (misalnya `task.view_all`, `task.assign`), urut abjad. Permission hanya menyatakan kewenangan umum; akses per tugas tetap diputuskan backend. |
 | `GET /api/tasks` | `scope` (`all_tasks` default \| `my_tasks`), `search`, `division`, `pic_id`, `priority`, `status`, `filter_mode`, `date_field`, `date`, `month`, `year`, `start_date`, `end_date`, `sort`, `direction`, `per_page`, `page` (semua opsional; lihat [Filter periode](#filter-periode-task-14)) | `{ data: [Task], meta: { status_counts } }`, tugas dalam cakupan user. `my_tasks` = hanya tugas yang user menjadi PIC aktifnya. Tugas dengan banyak PIC tetap muncul sekali di daftar, halaman, dan `status_counts`. `sort=pic` memakai nama PIC aktif pertama (abjad). Tanpa `per_page` semua tugas dikembalikan sekaligus; Board/Table mengirim filter ke server dan mengurutkan serta mempaginasi di frontend. |
-| `GET /api/tasks/create-options` | – | `divisions` (divisi yang boleh dibuatkan tugas), `pics` (semua akun yang dapat menjadi PIC dari semua divisi: `{ id, fullname, role, division: { id, code_division, name } \| null }`), kategori/aturan review, platform, prioritas, status awal, dan default form. Admin/Manajer saja. |
-| `POST /api/tasks` | `title`*, `description`, `category_id`, `division_id`*, `pic_ids` (array ID akun, maks. 20), `platform_id`, `priority`, `start_date`, `deadline`, `status`, `requires_review`, `evidence_required` | `201 { data: TaskDetail, message }`; Admin/Manajer saja. Field pembuat ditentukan dari akun yang login. Setiap PIC mendapat assignment aktif dengan `assigned_by` = pembuat. |
+| `GET /api/tasks/create-options` | – | `divisions` (divisi yang boleh dibuatkan tugas), `pics` (semua akun yang dapat menjadi PIC dari semua divisi: `{ id, fullname, role, division: { id, code_division, name } \| null }`), kategori aktif (`{ id, code, name, description }`, `lainnya` selalu terakhir), platform, prioritas, dan default form. Admin/Manajer saja. |
+| `POST /api/tasks` | `title`*, `description`, `category_id`* (kategori aktif), `category_other_description` (wajib untuk kategori `lainnya`, maks. 1000), `division_id`*, `pic_ids` (array ID akun, maks. 20), `platform_id`, `priority`, `start_date`, `deadline` | `201 { data: TaskDetail, message }`; Admin/Manajer saja. Field pembuat ditentukan dari akun yang login. Setiap PIC mendapat assignment aktif dengan `assigned_by` = pembuat. |
 | `GET /api/tasks/{id}` | – | `{ data: TaskDetail }` |
 | `GET /api/tasks/{id}/preview` | – | `{ data: TaskPreview }` untuk pop-up Calendar: field Task (termasuk `can_review`) ditambah `description` dan `is_overdue`. Dibaca ulang dari database setiap kali dipanggil dan tidak mengubah data. `pics` berisi seluruh PIC aktif tanpa duplikasi (`[]` bila belum ada); `start_date` dan `deadline` `null` bila kosong. Semua akun aktif yang dapat melihat tugas (`403` untuk Freelance yang bukan PIC aktif); `404` bila tugas tidak ada atau sudah dihapus |
 | `DELETE /api/tasks/{id}` | `version`* | `{ message: "Tugas berhasil dihapus." }`. Soft delete; hanya Admin/Manajer (semua divisi) dan Supervisor (divisinya), selain itu `403`. `422` di `errors.status` bila tugas sudah Done; `409` bila `version` usang |
-| `PATCH /api/tasks/{id}` | `title`, `description`, `category_id`, `platform_id`, `priority`, `start_date`, `deadline`, `version`* | `{ data: TaskDetail, message }` |
+| `PATCH /api/tasks/{id}` | `title`, `description`, `category_id`, `category_other_description`, `platform_id`, `priority`, `start_date`, `deadline`, `version`* | `{ data: TaskDetail, message }` |
 | `PATCH /api/tasks/{id}/status` | `status`*, `version`* | `{ data: TaskDetail, message }`; semua transisi kecuali keluar dari `on_review` (approve/revisi memakai `POST /api/tasks/{id}/reviews`). `422` dengan alasan di `errors.status` bila transisi ditolak; `409 { message, current_version }` bila `version` sudah usang |
 | `GET /api/tasks/{id}/assignment-options` | – | `{ data: { current_pics, current_division, can_change_division, locked_reason, divisions, pics } }`. `divisions` = tujuan penerusan (semua divisi bila `can_change_division`, yaitu Admin/Manajer; selain itu divisi tugas saat ini). `pics` = akun yang boleh ditambahkan user sebagai PIC: semua divisi untuk Admin/Manajer, divisinya sendiri untuk Supervisor (bentuk sama dengan `create-options`). |
 | `PATCH /api/tasks/{id}/assignment` | `pic_ids`* (array ID akun, boleh `[]`, maks. 20), `version`*, `note` (opsional, maks. 1000), `division_id` (opsional; untuk meneruskan, hanya Admin/Manajer; Supervisor `422` di `errors.division_id`) | `{ data: TaskDetail, message }`. `pic_ids` adalah daftar PIC lengkap setelah perubahan: PIC yang tidak ada di daftar dilepas, PIC baru ditambahkan, PIC yang tetap tidak disentuh. `422` di `errors.pic_ids` bila tidak ada perubahan, PIC terkunci, atau daftar kosong untuk tugas yang bukan `backlog`; `422` di `errors.pic_ids.N` bila akun tidak memenuhi syarat; `409` bila `version` usang. |
@@ -187,8 +187,9 @@ Contoh: `GET /api/tasks?scope=my_tasks&filter_mode=month&date_field=deadline&mon
 **Pembuatan tugas (TASK-02)**
 - `title` dan `division` wajib.
 - Admin dan Manajer boleh membuat tugas untuk semua divisi, Supervisor hanya untuk divisinya (`422` pada `division_id` bila lain). Staff dan Freelance `403`.
-- Status awal hanya `backlog` atau `todo`. Status `todo` wajib memiliki minimal satu PIC di `pic_ids`.
-- `requires_review` ditentukan dari kategori dan disimpan bersama tugas.
+- Setiap tugas baru berstatus `backlog` dengan `requires_review` dan `evidence_required` = `true`; nilai `status` dan kedua flag dari payload diabaikan.
+- `category_id` wajib. Kategori yang sudah dipakai tugas boleh dipertahankan saat edit walau nonaktif atau terhapus, tetapi tidak dapat dikosongkan. Keterangan `lainnya` dikosongkan bila kategori diganti.
+- Kategori hanya klasifikasi pekerjaan; tidak menentukan QA maupun evidence.
 - Pembuat tugas diambil dari akun yang login.
 - `client_request_id` sama berarti permintaan yang sama: jangan buat tugas ganda, kembalikan tugas yang sudah dibuat.
 - Field Poin dari sistem lama tidak ada.
@@ -200,17 +201,16 @@ Contoh: `GET /api/tasks?scope=my_tasks&filter_mode=month&date_field=deadline&mon
 | `backlog` | `todo` | PIC aktif mana pun, Admin/Manajer, atau Supervisor divisinya (tugas harus punya minimal satu PIC aktif) |
 | `todo` | `in_progress` | PIC aktif mana pun, Admin/Manajer, atau Supervisor divisinya |
 | `in_progress` | `ready_review` | PIC aktif mana pun, Admin/Manajer, atau Supervisor divisinya, jika `requires_review = true` |
-| `in_progress` | `done` | Admin/Manajer, atau Supervisor divisinya, jika `requires_review = false`. PIC Staff/Freelance tidak pernah ke `done` |
 
 Semua PIC aktif menjalankan workflow bersama; satu PIC dapat memindahkan status tanpa persetujuan PIC lain.
 | `ready_review` | `on_review` | Admin/Manajer, atau Supervisor divisinya |
 | `on_review` | `done` | Admin/Manajer, atau Supervisor divisinya (via `reviews`, `decision=approve`) |
-| `on_review` | `backlog` | Admin/Manajer, atau Supervisor divisinya (via `reviews`, `decision=revision`, `note` wajib) |
+| `on_review` | `todo` | Admin/Manajer, atau Supervisor divisinya (via `reviews`, `decision=revision`, `note` wajib) |
 
 - Pengelola (Admin, Manajer, Supervisor divisinya) memindahkan status sampai `ready_review` dan memulai review. Hanya pengelola dengan permission `task.review` yang dapat memindahkan ke `on_review` atau `done`, termasuk bila dia juga PIC aktif (self-approval). `next_statuses` hanya memuat langkah yang boleh dilakukan user tersebut.
-- Keluar dari `on_review` hanya lewat `POST /api/tasks/{id}/reviews`. `PATCH /status` dan `PATCH /api/tasks/{id}` ke `done`/`backlog` dari `on_review` ditolak `422`, dan `next_statuses` untuk `on_review` selalu `[]` (pakai `can_review`).
+- Keluar dari `on_review` hanya lewat `POST /api/tasks/{id}/reviews`. `PATCH /status` dan `PATCH /api/tasks/{id}` ke `done`/`todo` dari `on_review` ditolak `422`, dan `next_statuses` untuk `on_review` selalu `[]` (pakai `can_review`).
 
-- Jika `evidence_required = true`, PIC tidak boleh ke `ready_review` atau `done` sebelum ada evidence.
+- Tanpa evidence, tugas tidak dapat masuk `ready_review` dan tidak dapat disetujui.
 - `done` menyimpan `completed_at`.
 
 **PIC (TASK-04, multi-PIC TASK-19)**
@@ -234,17 +234,17 @@ Semua PIC aktif menjalankan workflow bersama; satu PIC dapat memindahkan status 
 - Tautan wajib URL valid dengan `http://` atau `https://`, maks. 2048 karakter.
 - Evidence terikat pada tugas di URL; `task_id` di body diabaikan.
 - PIC diperiksa ulang saat evidence disimpan (row tugas dikunci). Bila PIC diganti ketika evidence sedang dikirim, evidence dari PIC lama ditolak `403` dan file yang sudah terunggah dihapus.
-- `evidence_required` mengikuti kategori: kategori dengan `evidence_required = true` selalu mewajibkan evidence. Untuk kategori lain, pembuat tugas boleh mengirim `evidence_required` di `POST /api/tasks`. Memindahkan tugas ke kategori yang mewajibkan evidence membuat evidence wajib.
-- Submission tetap lewat `PATCH /api/tasks/{id}/status` (`ready_review` bila wajib review; tanpa review, `done` diberikan Admin/Manajer atau Supervisor divisinya); ditolak `422` bila evidence wajib tapi belum ada.
-- Setelah revisi (`on_review` → `backlog`), PIC dapat langsung mengirim evidence baru, lalu menjalankan lagi workflow sampai submit ulang. Evidence lama tetap tersimpan dan tampil di detail (terbaru lebih dulu).
+- Semua tugas wajib evidence; satu evidence per tugas cukup, juga untuk tugas dengan beberapa PIC.
+- Submission lewat `PATCH /api/tasks/{id}/status` ke `ready_review`; ditolak `422` bila belum ada evidence.
+- Setelah revisi (`on_review` → `todo`), PIC dapat langsung mengirim evidence baru, lalu menjalankan lagi workflow sampai submit ulang. Evidence lama tetap tersimpan dan tampil di detail (terbaru lebih dulu).
 - Setiap evidence yang dikirim dicatat di histori dengan action `evidence_submitted`.
 - **Hapus evidence (TASK-13)**: hanya PIC aktif yang mengunggahnya, dengan permission `task.update`, saat status `backlog`, `todo`, atau `in_progress` (evidence yang sedang/sudah direview tetap). Soft delete: `deleted_at`, `deleted_by`; file tetap disimpan untuk penelusuran, tetapi evidence hilang dari daftar dan tidak dapat diunduh (`404`). Tugas, statusnya, `version`, dan evidence lain tidak berubah. Dicatat di histori sebagai `evidence_deleted` dengan `changes.evidence.old` = `{ id, type, name }`. Bila evidence wajib dan evidence terakhir dihapus, PIC harus mengunggah lagi sebelum Ready Review. Mengubah evidence tidak tersedia: hapus lalu unggah ulang.
 
 **Review & revisi (TASK-07)**
-- Hanya tugas `requires_review = true` yang direview. Mulai pemeriksaan = `PATCH /status` dari `ready_review` ke `on_review` oleh Admin/Manajer atau Supervisor divisinya.
+- Semua tugas direview. Mulai pemeriksaan = `PATCH /status` dari `ready_review` ke `on_review` oleh Admin/Manajer atau Supervisor divisinya.
 - Keputusan hanya untuk tugas `on_review`. Admin dan Manajer untuk semua divisi, Supervisor untuk divisinya; Manajer/Supervisor yang juga PIC aktif boleh menyetujui pekerjaannya sendiri (self-approval). Staff dan Freelance (termasuk PIC) selalu `403`.
-- `approve` → `done` dan menyimpan `completed_at`. `revision` → `backlog`, `note` wajib (spasi saja dianggap kosong).
-- Setelah revisi, PIC menjalankan lagi Back Log → To Do → On Process lalu mengirim ulang ke `ready_review`; histori mencatatnya sebagai `resubmitted`. Siklus dapat berulang sampai disetujui; semua review sebelumnya tetap tersimpan.
+- `approve` → `done` dan menyimpan `completed_at`. `revision` → `todo`, `note` wajib (spasi saja dianggap kosong).
+- Setelah revisi, PIC menjalankan lagi To Do → On Process lalu mengirim ulang ke `ready_review`; histori mencatatnya sebagai `resubmitted`. Siklus dapat berulang sampai disetujui; semua review sebelumnya tetap tersimpan.
 - Keputusan dicatat di histori sebagai `approved` atau `revision_requested` dengan `changes.status` dan `changes.review` (`{ id, cycle, note }`).
 
 **Hapus Task Card (TASK-12)**
@@ -366,3 +366,22 @@ Contoh: hari ini 6 Nov 2026, filter periode 1–30 November 2026.
 - Rumus metrik sama dengan bagian Ringkasan di atas. `completion_rate` dibulatkan 2 desimal dan bernilai `0` bila `total_tasks` = 0. Tugas aktif = status selain `done`.
 - Tidak ada tugas → semua angka `0`, `by_division` = `[]`, dan `by_priority` tetap berisi keempat prioritas.
 - `422` bila parameter tidak valid (pesan di `errors.<param>`), `401` bila belum login.
+
+## Master Kategori Pekerjaan
+
+Admin, Manajer, dan Supervisor (permission `task_category.manage`); Staff dan Freelance `403`.
+
+| Endpoint | Body | Respons |
+|---|---|---|
+| `GET /api/task-categories` | - | `{ data: [Category] }`, tanpa yang terhapus |
+| `GET /api/task-categories/{id}` | - | `{ data: Category }` |
+| `POST /api/task-categories` | `name`* (maks. 100), `description`* (maks. 1000) | `201 { data, message }` |
+| `PATCH /api/task-categories/{id}` | `name`, `description` | `{ data, message }` |
+| `PATCH /api/task-categories/{id}/status` | `is_active`* | `{ data, message }` |
+| `DELETE /api/task-categories/{id}` | - | `{ message }` (soft delete) |
+
+**Category**: `id`, `code`, `name`, `description`, `is_active`, `is_used`, `can_edit`, `can_delete`, `can_activate`, `can_deactivate`, `created_at`, `updated_at`.
+
+- Nama unik tanpa membedakan huruf besar/kecil, termasuk terhadap kategori terhapus (`422` di `errors.name`).
+- Kategori yang sudah dipakai tugas (termasuk tugas terhapus) hanya dapat dihapus Admin.
+- Kategori `code = lainnya` hanya dapat diubah, diaktifkan, dinonaktifkan, atau dihapus Admin.

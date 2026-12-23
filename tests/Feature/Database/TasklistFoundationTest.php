@@ -146,10 +146,10 @@ class TasklistFoundationTest extends TestCase
         $this->seed(PermissionSeeder::class);
         $this->seed(PermissionSeeder::class);
 
-        $this->assertSame(7, Permission::count());
+        $this->assertSame(8, Permission::count());
 
         foreach ([Role::ADMIN, Role::MANAGER, Role::SUPERVISOR] as $code) {
-            $this->assertSame(7, Role::where('code_role', $code)->first()->permissions()->count(), $code);
+            $this->assertSame(8, Role::where('code_role', $code)->first()->permissions()->count(), $code);
         }
 
         foreach ([Role::EMPLOYEE, Role::FREELANCE] as $code) {

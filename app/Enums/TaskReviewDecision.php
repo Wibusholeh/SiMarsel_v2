@@ -17,7 +17,7 @@ enum TaskReviewDecision: string
     {
         return match ($this) {
             self::Approve => TaskStatus::Done,
-            self::Revision => TaskStatus::Backlog,
+            self::Revision => TaskStatus::Todo,
         };
     }
 

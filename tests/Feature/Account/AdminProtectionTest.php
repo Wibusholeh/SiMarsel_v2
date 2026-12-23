@@ -310,7 +310,7 @@ class AdminProtectionTest extends TestCase
         $this->assertTrue($admin->isAdmin());
         $this->assertTrue($admin->hasPermission(Permission::TASK_CREATE));
         $this->assertTrue($admin->hasPermission(Permission::TASK_DELETE));
-        $this->assertSame(7, DB::table('role_permissions')->where('role_id', $newAdminRoleId)->count());
+        $this->assertSame(8, DB::table('role_permissions')->where('role_id', $newAdminRoleId)->count());
 
         $audits = DB::table('account_role_changes')->where('account_id', $admin->id)->get();
         $this->assertCount(1, $audits);
@@ -323,7 +323,7 @@ class AdminProtectionTest extends TestCase
         // Re-running migration is idempotent (no duplicate audit or role_permissions)
         $migration->up();
         $this->assertSame(1, DB::table('account_role_changes')->where('account_id', $admin->id)->count());
-        $this->assertSame(7, DB::table('role_permissions')->where('role_id', $newAdminRoleId)->count());
+        $this->assertSame(8, DB::table('role_permissions')->where('role_id', $newAdminRoleId)->count());
 
         // Running without `admin` account does not fail
         DB::table('accounts')->where('username', 'admin')->delete();

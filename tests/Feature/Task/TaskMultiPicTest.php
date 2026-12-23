@@ -195,7 +195,7 @@ class TaskMultiPicTest extends TestCase
      */
     private function task(array $attributes = [], array $pics = []): Task
     {
-        return Task::factory()->withPics(...$pics)->create([
+        return Task::factory()->withPics(...$pics)->withEvidence()->create([
             'division_id' => $this->marketing->id,
             'creator_id' => $this->manager->id,
             'status' => TaskStatus::Todo,
