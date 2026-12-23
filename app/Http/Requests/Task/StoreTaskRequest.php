@@ -34,7 +34,7 @@ class StoreTaskRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'category_id' => ['required', 'integer', $this->selectableCategory()],
+            'category_id' => ['required', 'integer', $this->notBoolean(), $this->selectableCategory()],
             'category_other_description' => [Rule::requiredIf($this->isOtherCategory($this->input('category_id'))), 'nullable', 'string', 'max:1000'],
             'division_id' => ['required', 'integer', Rule::exists('divisions', 'id'), $this->creatableDivision()],
             'platform_id' => ['nullable', 'integer', Rule::exists('platforms', 'id')],
@@ -43,12 +43,25 @@ class StoreTaskRequest extends FormRequest
             'priority' => ['nullable', Rule::in(array_column(TaskPriority::cases(), 'value'))],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'deadline' => [
+                'bail',
                 'nullable',
                 'date_format:Y-m-d',
                 'after_or_equal:today',
-                ...($this->filled('start_date') ? ['after_or_equal:start_date'] : []),
+                ...(is_string($this->input('start_date')) ? ['after_or_equal:start_date'] : []),
             ],
         ];
+    }
+
+    /**
+     * The integer rule alone accepts true as 1.
+     */
+    protected function notBoolean(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            if (is_bool($value)) {
+                $fail(':attribute tidak valid.');
+            }
+        };
     }
 
     /**

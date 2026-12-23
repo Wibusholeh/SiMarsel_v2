@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class TaskCategoryController extends Controller
 {
@@ -60,6 +61,10 @@ class TaskCategoryController extends Controller
     public function destroy(Request $request, TaskCategory $category): JsonResponse
     {
         DB::transaction(function () use ($request, $category) {
+            // The policy ran before this lock: a task may have taken the category in between.
+            $category = TaskCategory::query()->lockForUpdate()->findOrFail($category->id);
+            Gate::authorize('delete', $category);
+
             $category->update(['deleted_by' => $request->user()->id]);
             $category->delete();
         });

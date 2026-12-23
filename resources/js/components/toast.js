@@ -3,6 +3,7 @@ import '../../css/components/toast.css';
 const ICONS = {
     success: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>',
     info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>',
+    error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>',
 };
 
 function getStack() {
@@ -72,7 +73,10 @@ export function showToast({ title, text = '', duration = 3500, type = 'success' 
     let returnFocusTo = !stack.contains(initialActive) && isFocusable(initialActive) ? initialActive : null;
 
     const toast = document.createElement('div');
-    toast.className = type === 'info' ? 'toast toast-info' : 'toast';
+    toast.className = type === 'info' || type === 'error' ? `toast toast-${type}` : 'toast';
+    if (type === 'error') {
+        toast.setAttribute('role', 'alert');
+    }
 
     const icon = document.createElement('span');
     icon.className = 'toast-icon';

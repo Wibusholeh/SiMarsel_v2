@@ -160,7 +160,9 @@ class TaskService
             $statusDenial = $this->statusDenial($editor, $locked, $data['status'] ?? null);
 
             $locked->fill($data);
-            if ($locked->isDirty(['category_id', 'category_other_description'])) {
+            // A locked description is left as sent, so guardChanges rejects it instead of it being dropped here.
+            if ($locked->isDirty(['category_id', 'category_other_description'])
+                && ! isset($lockedFields['category_other_description'])) {
                 $locked->category_other_description = $this->otherDescription($locked->category_id, $locked->category_other_description);
             }
 

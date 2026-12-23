@@ -2811,3 +2811,138 @@ test('Master Kategori saves, toggles, and deletes through the category API, and 
     assert.equal(master.deleting, null);
     assert.equal(page.toasts.at(-1).text, 'Kategori dihapus.');
 });
+
+test('Master Kategori closes edit and delete modals on 403/404, keeps edit open on 500, and shows error toasts', async () => {
+    const category = { id: 3, code: 'desain', name: 'Desain', description: 'Aset visual', is_active: true };
+    let patchReply = { status: 403, json: { message: 'This action is unauthorized.' } };
+    let deleteReply = { status: 403, json: { message: 'This action is unauthorized.' } };
+    let loads = 0;
+
+    const page = await tasklistPage({
+        'GET /api/task-categories': () => {
+            loads += 1;
+            return { json: { data: [category] } };
+        },
+        'PATCH /api/task-categories/3': () => patchReply,
+        'DELETE /api/task-categories/3': () => deleteReply,
+    }, ADMIN);
+    const master = page.instance('taskCategories');
+
+    master.openForm(category);
+    await master.save();
+    assert.equal(master.editing, null, '403 on edit closes the stale edit modal');
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(page.toasts.at(-1).text, 'Anda tidak memiliki akses untuk tindakan ini.');
+    assert.equal(loads, 1);
+
+    patchReply = { status: 404, json: { message: 'Not Found' } };
+    master.openForm(category);
+    await master.save();
+    assert.equal(master.editing, null, '404 on edit closes the stale edit modal');
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(page.toasts.at(-1).text, 'Data tidak ditemukan atau sudah dihapus.');
+    assert.equal(loads, 2);
+
+    patchReply = { status: 500, json: { message: 'Server Error' } };
+    master.openForm(category);
+    await master.save();
+    assert.notEqual(master.editing, null, '500 keeps the edit modal open so user input is preserved');
+    assert.equal(page.toasts.at(-1).type, 'error');
+
+    master.deleting = category;
+    await master.remove();
+    assert.equal(master.deleting, null, '403 on delete closes the stale delete modal');
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(loads, 4);
+
+    deleteReply = { status: 404, json: { message: 'Not Found' } };
+    master.deleting = category;
+    await master.remove();
+    assert.equal(master.deleting, null, '404 on delete closes the stale delete modal');
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(loads, 5);
+});
+
+test('Master Kategori shows 422 errors as error toasts on toggle and delete instead of failing silently', async () => {
+    const category = { id: 3, code: 'desain', name: 'Desain', is_active: true };
+    let loads = 0;
+
+    const page = await tasklistPage({
+        'GET /api/task-categories': () => {
+            loads += 1;
+            return { json: { data: [category] } };
+        },
+        'PATCH /api/task-categories/3/status': () => ({
+            status: 422,
+            json: { message: 'Data tidak valid.', errors: { is_active: ['Status kategori tidak valid.'] } },
+        }),
+        'DELETE /api/task-categories/3': () => ({
+            status: 422,
+            json: { message: 'Data tidak valid.', errors: { category: ['Kategori tidak dapat dihapus.'] } },
+        }),
+    }, ADMIN);
+    const master = page.instance('taskCategories');
+
+    await master.toggle(category);
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(page.toasts.at(-1).text, 'Status kategori tidak valid.');
+    assert.equal(loads, 1);
+
+    master.deleting = category;
+    await master.remove();
+    assert.equal(master.deleting, null);
+    assert.equal(page.toasts.at(-1).type, 'error');
+    assert.equal(page.toasts.at(-1).text, 'Kategori tidak dapat dihapus.');
+    assert.equal(loads, 2);
+});
+
+test('showToast renders error type with toast-error class, alert role, and error icon instead of success', async () => {
+    const node = (tag) => {
+        const attrs = new Map();
+        const el = {
+            tagName: tag.toUpperCase(),
+            className: '',
+            textContent: '',
+            innerHTML: '',
+            children: [],
+            setAttribute: (k, v) => attrs.set(k, String(v)),
+            getAttribute: (k) => attrs.get(k) ?? null,
+            appendChild(child) {
+                this.children.push(child);
+                return child;
+            },
+            append(...items) {
+                for (const item of items) this.appendChild(item);
+            },
+            contains: () => false,
+            addEventListener() {},
+            remove() {},
+        };
+        return el;
+    };
+    const body = node('body');
+    const doc = {
+        body,
+        documentElement: node('html'),
+        activeElement: body,
+        createElement: node,
+        querySelector: (sel) => (sel === '.toast-stack' ? body.children.find((el) => el.className === 'toast-stack') ?? null : null),
+    };
+    const url = new URL('../../resources/js/components/toast.js', import.meta.url);
+    const context = vm.createContext({ document: doc, window: {}, setTimeout, clearTimeout });
+    const mod = new vm.SourceTextModule(await readFile(url, 'utf8'), { context, identifier: url.href });
+    const cssStub = new vm.SourceTextModule('', { context, identifier: 'stub:toast.css' });
+    await mod.link((specifier) => {
+        if (specifier.endsWith('.css')) return cssStub;
+        throw new Error(`Unexpected import: ${specifier}`);
+    });
+    await mod.evaluate();
+
+    const successToast = mod.namespace.showToast({ title: 'Berhasil', duration: 0 });
+    const errorToast = mod.namespace.showToast({ type: 'error', title: 'Gagal', text: 'Kategori gagal disimpan.', duration: 0 });
+
+    assert.equal(successToast.className, 'toast');
+    assert.equal(errorToast.className, 'toast toast-error');
+    assert.equal(errorToast.getAttribute('role'), 'alert');
+    assert.notEqual(errorToast.children[0].innerHTML, successToast.children[0].innerHTML);
+});

@@ -24,6 +24,10 @@
     animation: toast-in 0.2s ease-out;
 }
 
+.toast-error {
+    background: #b91c1c;
+}
+
 .toast-icon {
     display: grid;
     flex-shrink: 0;

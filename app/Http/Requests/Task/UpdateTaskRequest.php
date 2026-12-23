@@ -4,6 +4,7 @@ namespace App\Http\Requests\Task;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Exceptions\TaskVersionConflictException;
 use App\Models\Task;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -19,12 +20,14 @@ class UpdateTaskRequest extends StoreTaskRequest
      */
     public function rules(): array
     {
+        $this->rejectStaleVersion();
+
         return [
-            'version' => ['required', 'integer', 'min:1'],
+            'version' => ['required', 'integer', $this->notBoolean(), 'min:1'],
             'title' => ['sometimes', 'required', 'string', 'max:150'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             // A task keeps a category that was deactivated or deleted since; only a newly chosen one must be active.
-            'category_id' => ['sometimes', Rule::requiredIf($this->task()->category_id !== null), 'nullable', 'integer',
+            'category_id' => ['sometimes', Rule::requiredIf($this->task()->category_id !== null), 'nullable', 'integer', $this->notBoolean(),
                 ...($this->categoryChanged() ? [$this->selectableCategory()] : [])],
             'category_other_description' => [
                 Rule::requiredIf(($this->categoryChanged() || $this->has('category_other_description'))
@@ -37,6 +40,7 @@ class UpdateTaskRequest extends StoreTaskRequest
             'status' => ['sometimes', 'required', Rule::in(array_column(TaskStatus::cases(), 'value'))],
             'start_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'deadline' => [
+                'bail',
                 'sometimes',
                 'nullable',
                 'date_format:Y-m-d',
@@ -95,9 +99,24 @@ class UpdateTaskRequest extends StoreTaskRequest
         ];
     }
 
+    /**
+     * A stale edit is a conflict even when its old values would no longer pass validation. TaskService repeats
+     * the check under a row lock.
+     *
+     * @throws TaskVersionConflictException
+     */
+    private function rejectStaleVersion(): void
+    {
+        $version = $this->input('version');
+
+        if (! is_bool($version) && filter_var($version, FILTER_VALIDATE_INT) >= 1 && (int) $version !== $this->task()->version) {
+            throw new TaskVersionConflictException($this->task()->version);
+        }
+    }
+
     private function categoryChanged(): bool
     {
-        return $this->filled('category_id') && (string) $this->input('category_id') !== (string) $this->task()->category_id;
+        return $this->filled('category_id') && is_scalar($this->input('category_id')) && (string) $this->input('category_id') !== (string) $this->task()->category_id;
     }
 
     private function deadlineChanged(): bool

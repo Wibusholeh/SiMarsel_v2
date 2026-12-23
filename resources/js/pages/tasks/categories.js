@@ -46,6 +46,7 @@ Alpine.data('taskCategories', () => ({
         await this.run(
             () => http(id ? `${URL_BASE}/${id}` : URL_BASE, { method: id ? 'PATCH' : 'POST', body: this.form }),
             () => (this.editing = null),
+            { fieldErrors: true },
         );
     },
 
@@ -57,7 +58,7 @@ Alpine.data('taskCategories', () => ({
         await this.run(() => http(`${URL_BASE}/${this.deleting.id}`, { method: 'DELETE' }), () => (this.deleting = null));
     },
 
-    async run(request, done = () => {}) {
+    async run(request, done = () => {}, { fieldErrors = false } = {}) {
         if (this.busy) return;
         this.busy = true;
         this.errors = {};
@@ -68,9 +69,15 @@ Alpine.data('taskCategories', () => ({
             showToast({ title: 'Master Kategori', text: message });
             await this.load();
         } catch (error) {
-            if (error?.status === 422) this.errors = validationErrors(error);
-            else {
-                showToast({ type: 'error', title: 'Tindakan gagal', text: errorMessage(error, 'Kategori gagal disimpan.'), duration: 5000 });
+            const fields = error?.status === 422 ? validationErrors(error) : {};
+            if (fieldErrors && error?.status === 422 && (fields.name || fields.description)) {
+                this.errors = fields;
+            } else {
+                if (error?.status === 403 || error?.status === 404 || (error?.status === 422 && !fieldErrors)) {
+                    done();
+                }
+                const firstValidation = Object.values(fields)[0];
+                showToast({ type: 'error', title: 'Tindakan gagal', text: firstValidation || errorMessage(error, 'Kategori gagal disimpan.'), duration: 5000 });
                 // Hak akses atau data sudah berubah: tampilkan keadaan terbaru.
                 await this.load();
             }

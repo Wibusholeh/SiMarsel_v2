@@ -29,7 +29,7 @@ class TaskCategory extends Model
     protected static function booted(): void
     {
         static::creating(function (TaskCategory $category) {
-            $category->code ??= Str::slug($category->name).'-'.Str::lower(Str::random(6));
+            $category->code ??= Str::limit(Str::slug($category->name), 100, '').'-'.Str::lower(Str::random(6));
         });
     }
 
